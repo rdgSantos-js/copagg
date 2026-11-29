@@ -35,6 +35,11 @@ O seletor no topo filtra as listas de partidas da prévia por esport, incluindo
 a opção de acompanhar todos. No momento, apenas Counter-Strike 2 possui dados;
 os demais componentes da página inicial são exemplos fixos do sistema visual.
 
+O ícone de configurações no topo abre o painel de jogos (`#configuracoes`).
+Nele é possível ativar e desativar jogos; o seletor do topo é atualizado após
+cada alteração. Por enquanto, o painel e a API não possuem controle de acesso
+por administrador: não exponha o serviço publicamente sem protegê-los.
+
 ## Classificação no frontend
 
 O componente `Standings` recebe um objeto com `standings` e, opcionalmente,

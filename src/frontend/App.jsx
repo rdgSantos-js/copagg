@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Bracket from "./components/bracket/Bracket.jsx";
 import BrandMark from "./components/common/BrandMark.jsx";
 import EsportSelector from "./components/common/EsportSelector.jsx";
@@ -6,6 +6,7 @@ import HeaderCard from "./components/common/HeaderCard.jsx";
 import Icon from "./components/common/Icon.jsx";
 import PageFooter from "./components/common/PageFooter.jsx";
 import MatchesPage from "./pages/MatchesPage.jsx";
+import SettingsPage from "./pages/SettingsPage.jsx";
 import SectionHeading from "./components/common/SectionHeading.jsx";
 import ThemeToggle from "./components/common/ThemeToggle.jsx";
 import ForumTopic from "./components/forum/ForumTopic.jsx";
@@ -50,6 +51,7 @@ function App() {
   const [esportsStatus, setEsportsStatus] = useState("loading");
   const [selectedEsports, setSelectedEsports] = useState(null);
   const [route, setRoute] = useState(() => window.location.hash.replace("#", ""));
+  const videogamesRevision = useRef(0);
 
   useEffect(() => {
     const updateRoute = () => setRoute(window.location.hash.replace("#", ""));
@@ -65,16 +67,17 @@ function App() {
 
   useEffect(() => {
     let cancelled = false;
+    const revision = videogamesRevision.current;
 
     fetchActiveVideogames()
       .then((activeVideogames) => {
-        if (cancelled) return;
+        if (cancelled || revision !== videogamesRevision.current) return;
         setEsports(activeVideogames);
         setSelectedEsports(activeVideogames.map((esport) => esport.id));
         setEsportsStatus(activeVideogames.length > 0 ? "ready" : "empty");
       })
       .catch((error) => {
-        if (cancelled) return;
+        if (cancelled || revision !== videogamesRevision.current) return;
         console.error("Could not load active videogames:", error);
         setEsportsStatus("error");
       });
@@ -82,6 +85,19 @@ function App() {
     return () => {
       cancelled = true;
     };
+  }, []);
+
+  const syncVideogames = useCallback((games, updated) => {
+    videogamesRevision.current += 1;
+    const active = games.filter((game) => game.isActive).map((game) => ({ id: game.slug, label: game.name }));
+    setEsports(active);
+    setSelectedEsports((selected) => {
+      if (selected === null) return active.map((game) => game.id);
+      const next = selected.filter((id) => active.some((game) => game.id === id));
+      if (updated?.isActive && !next.includes(updated.slug)) next.push(updated.slug);
+      return next;
+    });
+    setEsportsStatus(active.length ? "ready" : "empty");
   }, []);
 
   useEffect(() => {
@@ -131,6 +147,9 @@ function App() {
             <input type="search" placeholder="Buscar..." aria-label="Buscar" />
           </div>
           <div className="topbar-actions">
+            <a className="settings-link" href="#configuracoes" aria-label="Configurações" aria-current={route === "configuracoes" ? "page" : undefined}>
+              <Icon name="settings" />
+            </a>
             {esportsStatus === "loading" && (
               <span className="esport-selector-status" role="status">
                 Carregando jogos...
@@ -160,7 +179,9 @@ function App() {
             <span className="preview-label">PREVIEW</span>
           </div>
         </header>
-        {route === "partidas" ? (
+        {route === "configuracoes" ? (
+          <SettingsPage onVideogamesChange={syncVideogames} />
+        ) : route === "partidas" ? (
           <MatchesPage matches={visibleMatches(matchesPagePreview.matches)} />
         ) : (
         <div className="page-content">

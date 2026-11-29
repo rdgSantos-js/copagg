@@ -3,7 +3,7 @@ import { after, before, test } from "node:test";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createServer } from "vite";
-import { fetchActiveVideogames } from "../src/frontend/api/videogames.js";
+import { fetchActiveVideogames, fetchVideogames, updateVideogame } from "../src/frontend/api/videogames.js";
 import { columnMatches, matches, matchesPagePreview } from "../src/frontend/data/previewData.js";
 
 let server;
@@ -70,6 +70,36 @@ test("reports unsuccessful and malformed videogames responses", async () => {
     fetchActiveVideogames(async () => ({ ok: true, json: async () => ({}) })),
     /invalid response/,
   );
+});
+
+test("loads all games and updates availability through the local API", async () => {
+  const games = [
+    { id: 1, name: "Counter-Strike", slug: "cs-go", isActive: true },
+    { id: 2, name: "Valorant", slug: "valorant", isActive: false },
+  ];
+  assert.deepEqual(await fetchVideogames(async (url) => {
+    assert.equal(url, "/videogames");
+    return { ok: true, json: async () => games };
+  }), games);
+
+  const updated = await updateVideogame(2, true, async (url, options) => {
+    assert.equal(url, "/videogames/2");
+    assert.equal(options.method, "PUT");
+    assert.equal(options.headers["Content-Type"], "application/json");
+    assert.deepEqual(JSON.parse(options.body), { isActive: true });
+    return { ok: true, json: async () => ({ ...games[1], isActive: true }) };
+  });
+  assert.equal(updated.isActive, true);
+});
+
+test("reports errors and invalid responses when managing games", async () => {
+  await assert.rejects(fetchVideogames(async () => ({ ok: false, status: 503 })), /HTTP 503/);
+  await assert.rejects(fetchVideogames(async () => ({ ok: true, json: async () => [{ id: 1 }] })), /invalid game/);
+  await assert.rejects(updateVideogame(1, false, async () => ({ ok: false, status: 404 })), /HTTP 404/);
+  await assert.rejects(updateVideogame(1, false, async () => ({
+    ok: true,
+    json: async () => ({ id: 1, name: "CS", slug: "cs-go", isActive: true }),
+  })), /unexpected update/);
 });
 
 test("keeps focus inside when pressing option text without blocking the checkbox", () => {
