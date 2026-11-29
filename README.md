@@ -1,6 +1,6 @@
 # Copa.gg
 
-Estágio de desenvolvimento: API somente de leitura para Counter-Strike. O serviço sincroniza os dados da
+Estágio de desenvolvimento: API local de Counter-Strike. O serviço sincroniza os dados da
 PandaScore com o SQLite e atende às rotas locais sem fazer uma chamada à API externa
 a cada solicitação do usuário.
 
@@ -31,6 +31,10 @@ O arquivo está em `src/frontend/fonts/` e sua licença SIL Open Font License em
 `src/frontend/public/OFL-Manrope.txt`. `FonteTerciaria` usa a Segoe UI instalada
 no sistema, com Arial como alternativa quando ela não estiver disponível.
 
+O seletor no topo filtra as listas de partidas da prévia por esport, incluindo
+a opção de acompanhar todos. No momento, apenas Counter-Strike 2 possui dados;
+os demais componentes da página inicial são exemplos fixos do sistema visual.
+
 ## Classificação no frontend
 
 O componente `Standings` recebe um objeto com `standings` e, opcionalmente,
@@ -58,6 +62,14 @@ aparecem como `—`. Sem `columns`, a tabela mantém as colunas V e D. O exemplo
 da interface usa dados locais e não consulta a API.
 
 ## Execução
+
+No Windows, execute `iniciar.bat` na raiz do projeto para iniciar o backend e o
+frontend em janelas separadas. Para encerrá-los, pressione `Ctrl+C` em cada janela.
+O endereço do frontend aparece na janela correspondente.
+Durante o desenvolvimento, o Vite encaminha `/videogames` para o backend usando a
+porta `PORT` (3000 por padrão).
+
+Para iniciar somente o backend:
 
 ```bash
 npm run dev
@@ -98,6 +110,25 @@ restritos de detalhes de partidas ou de jogos da PandaScore. Um detalhe ou jogo 
 estará disponível se tiver vindo em uma resposta já sincronizada de um endpoint
 disponível no plano Free. Os times listados e consultados localmente são os que
 apareceram nas partidas sincronizadas.
+
+`GET /videogames` retorna um array JSON com todas as linhas da tabela
+`videogames`, incluindo jogos ativos e inativos. O campo `isActive` é retornado
+como booleano (`true` ou `false`).
+
+`PUT /videogames/:id` atualiza somente `isActive` de um videogame, identificado
+pelo ID local ou slug. Envie um corpo JSON contendo apenas um booleano:
+
+```http
+PUT /videogames/cs-go
+Content-Type: application/json
+
+{"isActive": true}
+```
+
+A resposta `200` retorna o videogame atualizado, com `isActive` como booleano.
+Identificadores ou corpos inválidos retornam `400`; um videogame não encontrado
+retorna `404`. Essa rota altera o banco local e não possui autenticação; não
+exponha o serviço publicamente sem proteger o acesso à escrita.
 
 | Rota | Descrição |
 | --- | --- |

@@ -1,0 +1,90 @@
+import assert from "node:assert/strict";
+import { after, before, test } from "node:test";
+import React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { createServer } from "vite";
+import { fetchActiveVideogames } from "../src/frontend/api/videogames.js";
+import { columnMatches, matches, matchesPagePreview } from "../src/frontend/data/previewData.js";
+
+let server;
+let EsportSelector;
+
+before(async () => {
+  server = await createServer({ server: { middlewareMode: true, hmr: false }, appType: "custom" });
+  ({ default: EsportSelector } = await server.ssrLoadModule("/src/frontend/components/common/EsportSelector.jsx"));
+});
+
+after(async () => {
+  if (server) await server.close();
+});
+
+test("selects individual esports and all esports independently", () => {
+  const options = [{ id: "cs2", label: "Counter-Strike 2" }, { id: "other", label: "Outro" }];
+  let next;
+  const selector = EsportSelector({ esports: options, selected: ["cs2"], onChange: (value) => { next = value; } });
+  const [all, choices] = selector.props.children[1].props.children;
+  assert.match(renderToStaticMarkup(React.createElement(EsportSelector, {
+    esports: options, selected: ["cs2"], onChange: () => {},
+  })), /Filtrar esports: Counter-Strike 2/);
+
+  choices[1].props.children[0].props.onChange();
+  assert.deepEqual(next, ["cs2", "other"]);
+  choices[0].props.children[0].props.onChange();
+  assert.deepEqual(next, []);
+  all.props.children[0].props.onChange();
+  assert.deepEqual(next, ["cs2", "other"]);
+
+  const allSelector = EsportSelector({ esports: options, selected: ["cs2", "other"], onChange: (value) => { next = value; } });
+  allSelector.props.children[1].props.children[0].props.children[0].props.onChange();
+  assert.deepEqual(next, []);
+});
+
+test("all preview match lists identify an available esport", () => {
+  const ids = new Set(["cs-go"]);
+  for (const match of [...matches, ...columnMatches, ...matchesPagePreview.matches]) {
+    assert.ok(ids.has(match.esport), match.competition);
+  }
+});
+
+test("loads only active videogames and uses their slugs as filter IDs", async () => {
+  const options = await fetchActiveVideogames(async (url) => {
+    assert.equal(url, "/videogames");
+    return {
+      ok: true,
+      json: async () => [
+        { name: "Counter-Strike", slug: "cs-go", isActive: true },
+        { name: "Valorant", slug: "valorant", isActive: false },
+      ],
+    };
+  });
+
+  assert.deepEqual(options, [{ id: "cs-go", label: "Counter-Strike" }]);
+});
+
+test("reports unsuccessful and malformed videogames responses", async () => {
+  await assert.rejects(
+    fetchActiveVideogames(async () => ({ ok: false, status: 503 })),
+    /HTTP 503/,
+  );
+  await assert.rejects(
+    fetchActiveVideogames(async () => ({ ok: true, json: async () => ({}) })),
+    /invalid response/,
+  );
+});
+
+test("keeps focus inside when pressing option text without blocking the checkbox", () => {
+  const selector = EsportSelector({ esports: [], selected: [], onChange: () => {} });
+  const onPointerDown = selector.props.children[1].props.onPointerDown;
+  let prevented = false;
+  const preventDefault = () => { prevented = true; };
+
+  onPointerDown({ target: { tagName: "SPAN", closest: () => ({}) }, preventDefault });
+  assert.equal(prevented, true);
+
+  prevented = false;
+  onPointerDown({ target: { tagName: "INPUT", closest: () => ({}) }, preventDefault });
+  assert.equal(prevented, false);
+
+  onPointerDown({ target: { tagName: "DIV", closest: () => null }, preventDefault });
+  assert.equal(prevented, false);
+});

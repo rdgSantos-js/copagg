@@ -21,7 +21,7 @@ export const matches = [
       { name: "FaZe Clan", abbreviation: "FAZE", score: null },
     ],
   },
-];
+].map((match) => ({ ...match, esport: "cs-go" }));
 
 export const columnMatches = [
   {
@@ -101,9 +101,32 @@ export const columnMatches = [
       { name: "Virtus.pro", abbreviation: "VP", score: 2 },
     ],
   }
+].map((match) => ({ ...match, esport: "cs-go" }));
+
+export const navigation = [
+  { label: "Visão geral", route: "" },
+  { label: "Partidas", route: "partidas" },
+  { label: "Times" },
+  { label: "Torneios" },
 ];
 
-export const navigation = ["Visão geral", "Partidas", "Times", "Torneios"];
+const matchTeam = (name, abbreviation, score = null) => ({ name, abbreviation, score });
+
+export const matchesPagePreview = {
+  matches: [
+    { competition: "BLAST Premier · Semifinal", status: "AO VIVO", statusType: "live", date: "Hoje", time: "18:42", teams: [matchTeam("FURIA", "FUR", 11), matchTeam("NAVI", "NAVI", 9)] },
+    { competition: "ESL Pro League · Grupo B", status: "AO VIVO", statusType: "live", date: "Hoje", time: "17:55", teams: [matchTeam("Team Spirit", "SPI", 7), matchTeam("MOUZ", "MOUZ", 4)] },
+    { competition: "PGL Major · Oitavas de final", status: "AO VIVO", statusType: "live", date: "Hoje", time: "18:10", teams: [matchTeam("Team Vitality", "VIT", 5), matchTeam("G2 Esports", "G2", 8)] },
+    { competition: "IEM Katowice · Grupo A", status: "EM BREVE", statusType: "upcoming", date: "Hoje", time: "20:30", teams: [matchTeam("FaZe Clan", "FAZE"), matchTeam("MIBR", "MIBR")] },
+    { competition: "PGL Major · Quartas de final", status: "EM BREVE", statusType: "upcoming", date: "Hoje", time: "22:00", teams: [matchTeam("Team Liquid", "LIQ"), matchTeam("paiN Gaming", "PAIN")] },
+    { competition: "Thunderpick World Championship", status: "EM BREVE", statusType: "upcoming", date: "Amanhã", time: "14:00", teams: [matchTeam("The MongolZ", "MGL"), matchTeam("Heroic", "HER")] },
+    { competition: "BLAST Premier · Final", status: "EM BREVE", statusType: "upcoming", date: "Amanhã", time: "17:00", teams: [matchTeam("Imperial", "IMP"), matchTeam("Aurora", "AUR")] },
+    { competition: "CCT Global Finals · Final", status: "ENCERRADA", statusType: "complete", date: "Ontem", time: "21:45", teams: [matchTeam("Astralis", "AST", 2), matchTeam("BIG", "BIG", 1)] },
+    { competition: "EPL · Rodada 3", status: "ENCERRADA", statusType: "complete", date: "Ontem", time: "18:30", teams: [matchTeam("ENCE", "ENCE", 0), matchTeam("Virtus.pro", "VP", 2)] },
+    { competition: "IEM Katowice · Grupo B", status: "ENCERRADA", statusType: "complete", date: "Ontem", time: "15:00", teams: [matchTeam("Falcons", "FAL", 2), matchTeam("MOUZ NXT", "NXT", 0)] },
+    { competition: "ESL Pro League · Grupo A", status: "ENCERRADA", statusType: "complete", date: "27/11", time: "20:00", teams: [matchTeam("NAVI", "NAVI", 1), matchTeam("Heroic", "HER", 2)] },
+  ].map((match) => ({ ...match, esport: "cs-go" })),
+};
 
 export const palette = [
   { hex: "#0e34a0", label: "Primária", className: "swatch-primary" },

@@ -63,7 +63,8 @@ export function createDatabase(databasePath = defaultDatabasePath) {
       id INTEGER PRIMARY KEY,
       pandascore_id INTEGER,
       name TEXT NOT NULL,
-      slug TEXT NOT NULL UNIQUE
+      slug TEXT NOT NULL UNIQUE,
+      isActive INTEGER NOT NULL DEFAULT 0 CHECK (isActive IN (0, 1))
     );
 
     CREATE TABLE IF NOT EXISTS leagues (
@@ -251,6 +252,7 @@ export function createDatabase(databasePath = defaultDatabasePath) {
 
   addMissingColumns(db, "videogames", {
     pandascore_id: "INTEGER",
+    isActive: "INTEGER NOT NULL DEFAULT 0 CHECK (isActive IN (0, 1))",
   });
   db.exec(`
     CREATE UNIQUE INDEX IF NOT EXISTS idx_videogames_pandascore_id

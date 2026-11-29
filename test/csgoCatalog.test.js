@@ -242,7 +242,7 @@ test("migrates existing leagues to the videogames relation", (t) => {
   assert.deepEqual(db.pragma("foreign_key_check"), []);
 });
 
-test("adds the PandaScore ID to an existing videogames table", (t) => {
+test("adds the PandaScore ID and active flag to an existing videogames table", (t) => {
   const directory = mkdtempSync(join(tmpdir(), "copagg-videogames-migration-"));
   const databasePath = join(directory, "legacy.sqlite");
   const legacyDb = new Database(databasePath);
@@ -253,7 +253,7 @@ test("adds the PandaScore ID to an existing videogames table", (t) => {
       slug TEXT NOT NULL UNIQUE
     );
     INSERT INTO videogames (id, name, slug)
-    VALUES (1, 'Counter-Strike', 'csgo');
+    VALUES (1, 'Counter-Strike', 'csgo'), (2, 'Dota 2', 'dota-2');
     CREATE TABLE leagues (
       id INTEGER PRIMARY KEY,
       name TEXT,
@@ -283,9 +283,34 @@ test("adds the PandaScore ID to an existing videogames table", (t) => {
   );
   assert.equal(
     db.prepare("SELECT COUNT(*) AS count FROM videogames").get().count,
+    2,
+  );
+  assert.deepEqual(
+    db.prepare("SELECT slug, isActive FROM videogames ORDER BY slug").all(),
+    [{ slug: "cs-go", isActive: 0 }, { slug: "dota-2", isActive: 0 }],
+  );
+  db.prepare("UPDATE videogames SET isActive = 1 WHERE slug = 'dota-2'").run();
+  db.close();
+  db = createDatabase(databasePath);
+  assert.equal(
+    db.prepare("SELECT isActive FROM videogames WHERE slug = 'dota-2'").get().isActive,
     1,
   );
   assert.deepEqual(db.pragma("foreign_key_check"), []);
+});
+
+test("defaults new videogames to inactive and accepts only boolean values", (t) => {
+  const db = createDatabase(":memory:");
+  t.after(() => db.close());
+  db.prepare("INSERT INTO videogames (name, slug) VALUES (?, ?)").run("Dota 2", "dota-2");
+
+  assert.deepEqual(
+    db.prepare("SELECT slug, isActive FROM videogames ORDER BY slug").all(),
+    [{ slug: "cs-go", isActive: 0 }, { slug: "dota-2", isActive: 0 }],
+  );
+  assert.throws(() => {
+    db.prepare("UPDATE videogames SET isActive = 2 WHERE slug = 'dota-2'").run();
+  }, /CHECK constraint failed/);
 });
 
 // Confirma que os catálogos são paginados e persistidos na hierarquia correta.

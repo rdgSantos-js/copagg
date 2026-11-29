@@ -1,8 +1,11 @@
 import { useEffect, useState } from "react";
 import Bracket from "./components/bracket/Bracket.jsx";
 import BrandMark from "./components/common/BrandMark.jsx";
+import EsportSelector from "./components/common/EsportSelector.jsx";
 import HeaderCard from "./components/common/HeaderCard.jsx";
 import Icon from "./components/common/Icon.jsx";
+import PageFooter from "./components/common/PageFooter.jsx";
+import MatchesPage from "./pages/MatchesPage.jsx";
 import SectionHeading from "./components/common/SectionHeading.jsx";
 import ThemeToggle from "./components/common/ThemeToggle.jsx";
 import ForumTopic from "./components/forum/ForumTopic.jsx";
@@ -13,6 +16,7 @@ import Standings from "./components/standings/Standings.jsx";
 import SwissStage from "./components/standings/SwissStage.jsx";
 import TeamGrid from "./components/team/TeamGrid.jsx";
 import TeamRoster from "./components/team/TeamRoster.jsx";
+import { fetchActiveVideogames } from "./api/videogames.js";
 import {
   bracketPreview,
   columnMatches,
@@ -22,6 +26,7 @@ import {
   matchFilters,
   matches,
   navigation,
+  matchesPagePreview,
   palette,
   standingsPreview,
   swissStagePreview,
@@ -41,7 +46,43 @@ function App() {
     () => window.matchMedia("(prefers-color-scheme: dark)").matches,
   );
   const [activeFilter, setActiveFilter] = useState("Todas");
+  const [esports, setEsports] = useState([]);
+  const [esportsStatus, setEsportsStatus] = useState("loading");
+  const [selectedEsports, setSelectedEsports] = useState(null);
+  const [route, setRoute] = useState(() => window.location.hash.replace("#", ""));
+
+  useEffect(() => {
+    const updateRoute = () => setRoute(window.location.hash.replace("#", ""));
+    window.addEventListener("hashchange", updateRoute);
+    return () => window.removeEventListener("hashchange", updateRoute);
+  }, []);
   const theme = themeMode === "system" ? (systemDark ? "dark" : "light") : themeMode;
+  const visibleMatches = (items) =>
+    selectedEsports === null
+      ? items
+      : items.filter((match) => selectedEsports.includes(match.esport));
+  const visibleColumnMatches = visibleMatches(columnMatches);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    fetchActiveVideogames()
+      .then((activeVideogames) => {
+        if (cancelled) return;
+        setEsports(activeVideogames);
+        setSelectedEsports(activeVideogames.map((esport) => esport.id));
+        setEsportsStatus(activeVideogames.length > 0 ? "ready" : "empty");
+      })
+      .catch((error) => {
+        if (cancelled) return;
+        console.error("Could not load active videogames:", error);
+        setEsportsStatus("error");
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     const preference = window.matchMedia("(prefers-color-scheme: dark)");
@@ -70,17 +111,19 @@ function App() {
           <div className="topbar-start">
             <BrandMark />
             <nav className="main-nav" aria-label="Navegação principal">
-              {navigation.map((item, index) => (
-                <a
-                  className={`nav-link ${index === 0 ? "nav-link-active" : ""}`}
-                  href="#"
-                  key={item}
-                  aria-current={index === 0 ? "page" : undefined}
-                >
-                  <span className={`nav-indicator nav-indicator-${index}`} />
-                  {item}
-                </a>
-              ))}
+              {navigation.map((item, index) => {
+                const isActive = item.route !== undefined && item.route === route;
+                return (
+                  <a
+                    className={`nav-link ${isActive ? "nav-link-active" : ""}`}
+                    href={item.route ? `#${item.route}` : "#"}
+                    key={item.label}
+                    aria-current={isActive ? "page" : undefined}
+                  >
+                    {item.label}
+                  </a>
+                );
+              })}
             </nav>
           </div>
           <div className="input-wrap topbar-search" role="search">
@@ -88,13 +131,38 @@ function App() {
             <input type="search" placeholder="Buscar..." aria-label="Buscar" />
           </div>
           <div className="topbar-actions">
-            <span className="preview-label">PREVIEW</span>
+            {esportsStatus === "loading" && (
+              <span className="esport-selector-status" role="status">
+                Carregando jogos...
+              </span>
+            )}
+            {esportsStatus === "error" && (
+              <span className="esport-selector-status" role="alert">
+                Não foi possível carregar os jogos.
+              </span>
+            )}
+            {esportsStatus === "empty" && (
+              <span className="esport-selector-status" role="status">
+                Nenhum jogo ativo disponível.
+              </span>
+            )}
+            {esportsStatus === "ready" && (
+              <EsportSelector
+                esports={esports}
+                selected={selectedEsports}
+                onChange={setSelectedEsports}
+              />
+            )}
             <ThemeToggle theme={theme} onToggle={toggleTheme} />
             <div className="avatar" aria-label="Perfil de usuário">
               C
             </div>
+            <span className="preview-label">PREVIEW</span>
           </div>
         </header>
+        {route === "partidas" ? (
+          <MatchesPage matches={visibleMatches(matchesPagePreview.matches)} />
+        ) : (
         <div className="page-content">
           <section className="welcome-panel">
             <div className="welcome-copy">
@@ -229,15 +297,19 @@ function App() {
                 </button>
               ))}
             </div>
-            <div className="match-grid">
-              {matches
+            {visibleMatches(matches).length === 0 ? (
+              <p className="matches-empty">Nenhuma partida para os esports selecionados.</p>
+            ) : (
+              <div className="match-grid">
+                {visibleMatches(matches)
                 .filter((match) => {
                   if (activeFilter === "Ao vivo") return match.statusType === "live";
                   if (activeFilter === "Próximas") return match.statusType === "upcoming";
                   return true;
                 })
                 .map((match) => <MatchCard key={match.competition} match={match} />)}
-            </div>
+              </div>
+            )}
           </section>
 
           <section className="content-section two-column-section">
@@ -247,7 +319,11 @@ function App() {
                 title="Jogos empilhados"
                 description="Oito partidas demonstrativas em uma única coluna."
               />
-              <MatchColumn matches={columnMatches} />
+              {visibleColumnMatches.length > 0 ? (
+                <MatchColumn matches={visibleColumnMatches} />
+              ) : (
+                <p className="matches-empty">Nenhuma partida para os esports selecionados.</p>
+              )}
             </div>
 
             <div className="two-column-item">
@@ -288,7 +364,11 @@ function App() {
               title="Placar em linha"
               description="Status, times, placar e contexto em cada linha da lista."
             />
-            <HorizontalMatchList matches={columnMatches} />
+            {visibleColumnMatches.length > 0 ? (
+              <HorizontalMatchList matches={visibleColumnMatches} />
+            ) : (
+              <p className="matches-empty">Nenhuma partida para os esports selecionados.</p>
+            )}
           </section>
 
           <section className="content-section">
@@ -329,12 +409,9 @@ function App() {
             <ForumTopic {...forumTopicPreview} />
           </section>
 
-          <footer className="page-footer">
-            <span>© 2026 Copa.gg</span>
-            <span>Feito para quem vive o jogo.</span>
-            <span className="footer-version"><span /> UI kit v0.1</span>
-          </footer>
+          <PageFooter />
         </div>
+        )}
       </main>
     </div>
   );

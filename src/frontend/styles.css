@@ -135,7 +135,8 @@ a {
 
 button:focus-visible,
 a:focus-visible,
-input:focus-visible {
+input:focus-visible,
+summary:focus-visible {
   outline: 3px solid rgb(14 52 160 / 42%);
   outline-offset: 3px;
 }
@@ -263,6 +264,7 @@ input:focus-visible {
 
 .topbar-search {
   width: 280px;
+  min-width: 0;
   height: 36px;
   margin: 0 16px 0 auto;
 }
@@ -302,6 +304,115 @@ input:focus-visible {
 .theme-toggle:hover {
   border-color: var(--color-primary);
   color: var(--color-primary);
+}
+
+.esport-selector {
+  position: relative;
+  width: 210px;
+  flex: none;
+}
+
+.esport-selector-status {
+  width: 210px;
+  flex: none;
+  color: var(--color-text-muted);
+  font-size: calc(10px * var(--font-scale));
+}
+
+.esport-selector-status[role="alert"] {
+  color: var(--color-warning);
+}
+
+.esport-selector-trigger {
+  display: flex;
+  width: 100%;
+  min-height: 36px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 9px;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  background: var(--color-surface);
+  color: var(--color-text-muted);
+  cursor: pointer;
+  font-size: calc(10px * var(--font-scale));
+  font-weight: 600;
+  list-style: none;
+}
+
+.esport-selector-trigger::-webkit-details-marker {
+  display: none;
+}
+
+.esport-selector-trigger::after {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(45deg) translateY(-2px);
+}
+
+.esport-selector-trigger:hover {
+  border-color: var(--color-primary);
+  color: var(--color-primary);
+}
+
+.esport-selector[open] .esport-selector-trigger {
+  border-bottom: 0;
+  border-bottom-right-radius: 0;
+  border-bottom-left-radius: 0;
+}
+
+.esport-selector-menu {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  width: 100%;
+  padding: 6px;
+  border: 1px solid var(--color-border);
+  border-radius: 0 0 10px 10px;
+  background: var(--color-surface);
+  box-shadow: var(--shadow-pop);
+}
+
+.esport-selector[open]:hover .esport-selector-trigger,
+.esport-selector[open]:hover .esport-selector-menu,
+.esport-selector[open]:focus-within .esport-selector-trigger,
+.esport-selector[open]:focus-within .esport-selector-menu {
+  border-color: var(--color-primary);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .esport-selector[open] .esport-selector-menu {
+    animation: esport-menu-open 160ms ease-out;
+  }
+
+  @keyframes esport-menu-open {
+    from { clip-path: inset(0 0 100% 0); }
+    to { clip-path: inset(0); }
+  }
+}
+
+.esport-selector-menu label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px;
+  border-radius: 6px;
+  cursor: pointer;
+  font-family: "FontePrimaria", Arial, sans-serif;
+  font-size: calc(11px * var(--font-scale));
+  font-weight: 600;
+}
+
+.esport-selector-menu label:hover {
+  background: var(--color-surface-soft);
+}
+
+.esport-selector-menu input {
+  accent-color: var(--color-primary);
 }
 
 .theme-toggle svg,
@@ -920,6 +1031,11 @@ input:focus-visible {
   width: min(100%, 250px);
   grid-template-columns: minmax(0, 1fr);
   gap: 1px;
+}
+
+.matches-empty {
+  margin: 0;
+  color: var(--color-text-muted);
 }
 
 .horizontal-match-list {
@@ -1627,6 +1743,29 @@ input:focus-visible {
   .page-footer {
     flex-wrap: wrap;
     font-size: calc(8px * var(--font-scale));
+  }
+}
+
+@media (max-width: 480px) {
+  .topbar {
+    display: grid;
+    height: auto;
+    grid-template-columns: auto 1fr;
+    gap: 8px;
+    padding: 8px 12px;
+  }
+
+  .topbar-search {
+    grid-column: 2;
+    grid-row: 1;
+    width: 100%;
+    margin: 0;
+  }
+
+  .topbar-actions {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    justify-self: end;
   }
 }
 
