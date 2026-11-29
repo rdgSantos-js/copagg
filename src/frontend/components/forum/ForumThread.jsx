@@ -63,7 +63,7 @@ function ForumThread({ thread, onLike, onReport, onReply }) {
             )}
           </time>
           <div className="forum-actions">
-            <button className="forum-button" type="button" onClick={() => onReply?.(thread)}>
+            <button className="forum-button forum-button-reply" type="button" onClick={() => onReply?.(thread)}>
               ↩ Responder
             </button>
             <button
