@@ -1,5 +1,5 @@
 import { useId } from "react";
-import CountryFlag from "./CountryFlag.jsx";
+import CountryFlag from "../common/CountryFlag.jsx";
 
 function RosterGroup({ title, members }) {
   const headingId = useId();

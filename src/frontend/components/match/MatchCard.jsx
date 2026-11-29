@@ -1,4 +1,4 @@
-import Icon from "./Icon.jsx";
+import Icon from "../common/Icon.jsx";
 
 function MatchCard({ match }) {
   return (

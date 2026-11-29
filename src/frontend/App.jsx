@@ -1,16 +1,18 @@
 import { useEffect, useState } from "react";
-import BrandMark from "./components/BrandMark.jsx";
-import Icon from "./components/Icon.jsx";
-import HorizontalMatchList from "./components/HorizontalMatchList.jsx";
-import HeaderCard from "./components/HeaderCard.jsx";
-import Bracket from "./components/Bracket.jsx";
-import MatchCard from "./components/MatchCard.jsx";
-import MatchColumn from "./components/MatchColumn.jsx";
-import SectionHeading from "./components/SectionHeading.jsx";
-import Standings from "./components/Standings.jsx";
-import SwissStage from "./components/SwissStage.jsx";
-import TeamRoster from "./components/TeamRoster.jsx";
-import ThemeToggle from "./components/ThemeToggle.jsx";
+import Bracket from "./components/bracket/Bracket.jsx";
+import BrandMark from "./components/common/BrandMark.jsx";
+import HeaderCard from "./components/common/HeaderCard.jsx";
+import Icon from "./components/common/Icon.jsx";
+import SectionHeading from "./components/common/SectionHeading.jsx";
+import ThemeToggle from "./components/common/ThemeToggle.jsx";
+import ForumTopic from "./components/forum/ForumTopic.jsx";
+import HorizontalMatchList from "./components/match/HorizontalMatchList.jsx";
+import MatchCard from "./components/match/MatchCard.jsx";
+import MatchColumn from "./components/match/MatchColumn.jsx";
+import Standings from "./components/standings/Standings.jsx";
+import SwissStage from "./components/standings/SwissStage.jsx";
+import TeamGrid from "./components/team/TeamGrid.jsx";
+import TeamRoster from "./components/team/TeamRoster.jsx";
 import {
   bracketPreview,
   columnMatches,
@@ -23,6 +25,8 @@ import {
   palette,
   standingsPreview,
   swissStagePreview,
+  forumTopicPreview,
+  teamGridPreview,
   teamRosterPreview,
 } from "./data/previewData.js";
 
@@ -78,6 +82,10 @@ function App() {
                 </a>
               ))}
             </nav>
+          </div>
+          <div className="input-wrap topbar-search" role="search">
+            <span className="search-icon" aria-hidden="true">⌕</span>
+            <input type="search" placeholder="Buscar..." aria-label="Buscar" />
           </div>
           <div className="topbar-actions">
             <span className="preview-label">PREVIEW</span>
@@ -267,6 +275,15 @@ function App() {
 
           <section className="content-section">
             <SectionHeading
+              eyebrow="06b — TIMES"
+              title="Times do campeonato"
+              description="Passe o mouse sobre um time para ver os jogadores."
+            />
+            <TeamGrid {...teamGridPreview} />
+          </section>
+
+          <section className="content-section">
+            <SectionHeading
               eyebrow="07 — LISTA HORIZONTAL"
               title="Placar em linha"
               description="Status, times, placar e contexto em cada linha da lista."
@@ -301,6 +318,15 @@ function App() {
             <div className="standings-preview" role="region" aria-label="Classificação de equipes" tabIndex={0}>
               <Standings {...standingsPreview} />
             </div>
+          </section>
+
+          <section className="content-section">
+            <SectionHeading
+              eyebrow="11 — FÓRUM"
+              title="Thread de fórum"
+              description="Usuário, avaliação, texto, ações e data de publicação."
+            />
+            <ForumTopic {...forumTopicPreview} />
           </section>
 
           <footer className="page-footer">

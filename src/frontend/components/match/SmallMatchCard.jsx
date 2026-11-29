@@ -2,7 +2,7 @@ function SmallMatchCard({ match }) {
   const hasMissingScore = match.teams.some((team) => team.score === null);
 
   return (
-    <article className="match-card">
+    <article className="match-card match-card-small">
       <div className={`match-teams ${hasMissingScore ? "match-teams-with-date" : ""}`}>
         {match.teams.map((team) => (
           <div className="match-team" key={team.name}>

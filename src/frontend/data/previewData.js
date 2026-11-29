@@ -36,17 +36,6 @@ export const columnMatches = [
     ],
   },
   {
-    competition: "IEM Katowice · Grupo A",
-    status: "EM BREVE",
-    statusType: "upcoming",
-    date: "Hoje",
-    time: "16:30",
-    teams: [
-      { name: "Team Vitality", abbreviation: "VIT", score: null },
-      { name: "FaZe Clan", abbreviation: "FAZE", score: null },
-    ],
-  },
-  {
     competition: "ESL Pro League · Grupo B",
     status: "AO VIVO",
     statusType: "live",
@@ -55,6 +44,17 @@ export const columnMatches = [
     teams: [
       { name: "Team Spirit", abbreviation: "SPI", score: 7 },
       { name: "MOUZ", abbreviation: "MOUZ", score: 4 },
+    ],
+  },
+  {
+    competition: "IEM Katowice · Grupo A",
+    status: "EM BREVE",
+    statusType: "upcoming",
+    date: "Hoje",
+    time: "16:30",
+    teams: [
+      { name: "Team Vitality", abbreviation: "VIT", score: null },
+      { name: "FaZe Clan", abbreviation: "FAZE", score: null },
     ],
   },
   {
@@ -69,17 +69,6 @@ export const columnMatches = [
     ],
   },
   {
-    competition: "CCT Global Finals · Final",
-    status: "ENCERRADA",
-    statusType: "complete",
-    date: "Ontem",
-    time: "21:45",
-    teams: [
-      { name: "Astralis", abbreviation: "AST", score: 2 },
-      { name: "BIG", abbreviation: "BIG", score: 1 },
-    ],
-  },
-  {
     competition: "Thunderpick World Championship",
     status: "EM BREVE",
     statusType: "upcoming",
@@ -88,6 +77,17 @@ export const columnMatches = [
     teams: [
       { name: "The MongolZ", abbreviation: "MGL", score: null },
       { name: "paiN Gaming", abbreviation: "PAIN", score: null },
+    ],
+  },
+  {
+    competition: "CCT Global Finals · Final",
+    status: "ENCERRADA",
+    statusType: "complete",
+    date: "Ontem",
+    time: "21:45",
+    teams: [
+      { name: "Astralis", abbreviation: "AST", score: 2 },
+      { name: "BIG", abbreviation: "BIG", score: 1 },
     ],
   },
   {
@@ -100,18 +100,7 @@ export const columnMatches = [
       { name: "ENCE", abbreviation: "ENCE", score: 0 },
       { name: "Virtus.pro", abbreviation: "VP", score: 2 },
     ],
-  },
-  {
-    competition: "IEM Dallas · Grupo C",
-    status: "AO VIVO",
-    statusType: "live",
-    date: "Hoje",
-    time: "12:08",
-    teams: [
-      { name: "Cloud9", abbreviation: "C9", score: 10 },
-      { name: "Heroic", abbreviation: "HERO", score: 8 },
-    ],
-  },
+  }
 ];
 
 export const navigation = ["Visão geral", "Partidas", "Times", "Torneios"];
@@ -148,10 +137,10 @@ export const featuredTeam = {
   countryName: "Brasil",
   countryCode: "BR",
   socialLinks: [
-    { platform: "instagram", label: "Instagram", url: "https://www.instagram.com/furia/" },
+    { platform: "instagram", label: "INSTAGRAM", url: "https://www.instagram.com/furia/" },
     { platform: "x", label: "X", url: "https://x.com/FURIA" },
-    { platform: "youtube", label: "YouTube", url: "https://www.youtube.com/@FURIA" },
-    { platform: "twitch", label: "Twitch", url: "https://www.twitch.tv/furiatv" },
+    { platform: "youtube", label: "YOUTUBE", url: "https://www.youtube.com/@FURIA" },
+    { platform: "twitch", label: "TWITCH", url: "https://www.twitch.tv/furiatv" },
   ],
 };
 
@@ -177,7 +166,7 @@ export const featuredPlayer = {
   countryName: "Brasil",
   countryCode: "BR",
   socialLinks: [
-    { platform: "instagram", label: "Instagram", url: "https://www.instagram.com/kscerato/" },
+    { platform: "instagram", label: "INSTAGRAM", url: "https://www.instagram.com/kscerato/" },
   ]
 };
 
@@ -237,14 +226,14 @@ export const bracketPreview = {
 export const swissStagePreview = {
   // Saldos de rounds ilustrativos; a pontuação do exemplo usa 3 pontos por vitória.
   standings: [
-    { team: { id: "fur", name: "FURIA", abbreviation: "FUR" }, wins: 2, losses: 0, mapsBalance: 2, played: 2, roundsBalance: 12, points: 6 },
-    { team: { id: "vit", name: "Vitality", abbreviation: "VIT" }, wins: 2, losses: 0, mapsBalance: 1, played: 2, roundsBalance: 8, points: 6 },
-    { team: { id: "navi", name: "NAVI", abbreviation: "NAVI" }, wins: 1, losses: 1, mapsBalance: 0, played: 2, roundsBalance: 3, points: 3 },
-    { team: { id: "spi", name: "Spirit", abbreviation: "SPI" }, wins: 1, losses: 1, mapsBalance: 1, played: 2, roundsBalance: 2, points: 3 },
-    { team: { id: "g2", name: "G2", abbreviation: "G2" }, wins: 1, losses: 1, mapsBalance: 0, played: 2, roundsBalance: -1, points: 3 },
-    { team: { id: "faze", name: "FaZe", abbreviation: "FAZE" }, wins: 1, losses: 1, mapsBalance: 0, played: 2, roundsBalance: -4, points: 3 },
-    { team: { id: "mibr", name: "MIBR", abbreviation: "MIBR" }, wins: 0, losses: 2, mapsBalance: -2, played: 2, roundsBalance: -12, points: 0 },
-    { team: { id: "liquid", name: "Liquid", abbreviation: "TL" }, wins: 0, losses: 2, mapsBalance: -1, played: 2, roundsBalance: -8, points: 0 },
+    { team: { id: "fur", name: "FURIA", abbreviation: "FUR" }, wins: 2, losses: 0, mapsWon: 2, mapsLost: 0, mapsBalance: 2, played: 2, roundsBalance: 12, points: 6 },
+    { team: { id: "vit", name: "Vitality", abbreviation: "VIT" }, wins: 2, losses: 0, mapsWon: 2, mapsLost: 0, mapsBalance: 2, played: 2, roundsBalance: 8, points: 6 },
+    { team: { id: "navi", name: "NAVI", abbreviation: "NAVI" }, wins: 1, losses: 1, mapsWon: 1, mapsLost: 1, mapsBalance: 0, played: 2, roundsBalance: 3, points: 3 },
+    { team: { id: "spi", name: "Spirit", abbreviation: "SPI" }, wins: 1, losses: 1, mapsWon: 1, mapsLost: 1, mapsBalance: 0, played: 2, roundsBalance: 2, points: 3 },
+    { team: { id: "g2", name: "G2", abbreviation: "G2" }, wins: 1, losses: 1, mapsWon: 1, mapsLost: 1, mapsBalance: 0, played: 2, roundsBalance: -1, points: 3 },
+    { team: { id: "faze", name: "FaZe", abbreviation: "FAZE" }, wins: 1, losses: 1, mapsWon: 1, mapsLost: 1, mapsBalance: 0, played: 2, roundsBalance: -4, points: 3 },
+    { team: { id: "mibr", name: "MIBR", abbreviation: "MIBR" }, wins: 0, losses: 2, mapsWon: 0, mapsLost: 2, mapsBalance: -2, played: 2, roundsBalance: -12, points: 0 },
+    { team: { id: "liquid", name: "Liquid", abbreviation: "TL" }, wins: 0, losses: 2, mapsWon: 0, mapsLost: 2, mapsBalance: -2, played: 2, roundsBalance: -8, points: 0 },
   ],
   rounds: [
     {
@@ -282,16 +271,110 @@ export const swissStagePreview = {
 
 export const standingsPreview = {
   columns: [
-    { key: "played", label: "Jogos", title: "Jogos disputados" },
-    { key: "wins", label: "Vitórias", title: "Vitórias" },
-    { key: "draws", label: "Empates", title: "Empates" },
-    { key: "losses", label: "Derrotas", title: "Derrotas" },
-    { key: "mapsBalance", label: "Saldo de Mapas", title: "Saldo de mapas" },
-    { key: "roundsBalance", label: "Saldo de Rounds", title: "Saldo de rounds" },
+    { key: "played", label: "J", title: "Jogos disputados" },
+    { key: "wins", label: "V", title: "Vitórias" },
+    { key: "draws", label: "E", title: "Empates" },
+    { key: "losses", label: "D", title: "Derrotas" },
+    { key: "mapsPlayed", label: "MJ", title: "Mapas jogados" },
+    { key: "mapsWon", label: "MG", title: "Mapas ganhos" },
+    { key: "mapsLost", label: "MP", title: "Mapas perdidos" },
+    { key: "mapsBalance", label: "SM", title: "Saldo de mapas" },
+    { key: "roundsBalance", label: "SR", title: "Saldo de rounds" },
     { key: "points", label: "Pontos", title: "Pontos", bold: true },
   ],
   standings: swissStagePreview.standings.map((entry) => ({
     ...entry,
     draws: 0,
+    mapsPlayed: entry.mapsWon + entry.mapsLost,
   })),
+};
+
+const teamSeeds = [
+  ["FURIA", "BR", "Brasil", ["FalleN", "KSCERATO", "yuurih", "molodoy", "YEKINDAR"], "BR,BR,BR,KZ,LV"],
+  ["Vitality", "FR", "França", ["apEX", "ZywOo", "flameZ", "mezii", "ropz"], "FR,FR,IL,GB,EE"],
+  ["NAVI", "UA", "Ucrânia", ["b1t", "iM", "w0nderful", "Aleksib", "jL"], "UA,RO,UA,FI,LT"],
+  ["FaZe", "EU", "Europa", ["karrigan", "rain", "frozen", "broky", "Twistzz"], "DK,NO,SK,LV,CA"],
+  ["MOUZ", "DE", "Alemanha", ["Brollan", "torzsi", "xertioN", "Jimpphat", "Spinx"], "SE,HU,IL,FI,CZ"],
+  ["Spirit", "RU", "Rússia", ["donk", "sh1ro", "chopper", "magixx", "zont1x"], "RU,RU,RU,RU,UA"],
+  ["G2", "EU", "Europa", ["NiKo", "m0NESY", "huNter-", "HeavyGod", "MATYS"], "BA,RU,BA,IL,GB"],
+  ["Falcons", "SA", "Arábia Saudita", ["NiKo", "kyxsan", "TeSeS", "degster", "NertZ"], "BA,RS,DK,RU,IL"],
+  ["The MongolZ", "MN", "Mongólia", ["Techno4K", "bLitz", "910", "Senzu", "mzinho"], "MN,MN,MN,MN,MN"],
+  ["Aurora", "TR", "Turquia", ["MAJ3R", "XANTARES", "woxic", "Wicadia", "jottAAA"], "TR,TR,TR,UA,IT"],
+  ["MIBR", "BR", "Brasil", ["exit", "brnz4n", "insani", "Lucaozy", "saffee"], "BR,BR,BR,BR,BR"],
+  ["paiN", "BR", "Brasil", ["biguzera", "nqz", "dgt", "snow", "PKL"], "BR,BR,BR,BR,BR"],
+  ["Liquid", "US", "Estados Unidos", ["NAF", "ultimate", "Twistzz", "siuhy", "NertZ"], "CA,PL,CA,PL,IL"],
+  ["Heroic", "DK", "Dinamarca", ["cadiaN", "stavn", "jabbi", "sjuush", "Chr1zN"], "DK,DK,DK,DK,DK"],
+  ["Astralis", "DK", "Dinamarca", ["Staehr", "jabbi", "HooXi", "Magisk", "device"], "DK,DK,DK,DK,DK"],
+  ["Imperial", "BR", "Brasil", ["boltz", "VINI", "noway", "decenty", "try"], "BR,BR,BR,BR,BR"],
+];
+
+export const teamGridPreview = {
+  teams: teamSeeds.map(([name, countryCode, countryName, nicks, codes]) => {
+    const id = name.toLowerCase().replace(/[^a-z0-9]/g, "");
+    const playerCodes = codes.split(",");
+    return {
+      id,
+      name,
+      countryCode,
+      countryName,
+      players: nicks.map((nick, index) => ({
+        id: `${id}-${index}`,
+        name: nick,
+        countryCode: playerCodes[index],
+      })),
+    };
+  }),
+};
+
+export const forumTopicPreview = {
+  topic: {
+    title: "Quem leva a final do Major?",
+    text: "Pelo que vimos na fase suíça, acho que a FURIA tem grandes chances. O que vocês acham?",
+    publishedAt: "2026-11-28T14:10:00-03:00",
+    likes: 27,
+    user: { name: "Rodrigo", countryCode: "BR", countryName: "Brasil", rating: 4 },
+  },
+  replies: [
+    {
+      number: 2,
+      text: "VAMO FURIAAAAAAAAA",
+      publishedAt: "2026-11-28T14:32:00-03:00",
+      likes: 12,
+      user: { name: "iMissHer", countryCode: "BR", countryName: "Brasil", rating: 4.5 },
+      replies: [
+        {
+          number: 4,
+          text: "A FURIA vem bem, mas o mata-mata é outra história. Vai depender do mapa que sobrar no veto.",
+          publishedAt: "2026-11-28T15:05:00-03:00",
+          likes: 15,
+          user: { name: "Lucas", countryCode: "BR", countryName: "Brasil", rating: 5 },
+          replies: [
+            {
+              number: 6,
+              text: "Concordo, Mirage e Inferno são os mapas deles. Se o veto for bom, é favorita sim.",
+              publishedAt: "2026-11-28T15:40:00-03:00",
+              likes: 3,
+              user: { name: "iMissHer", countryCode: "BR", countryName: "Brasil", rating: 4.5 },
+            },
+          ],
+        },
+      ],
+    },
+    {
+      number: 3,
+      text: "Vitality ainda é favorita pra mim. O ZywOo está num nível absurdo e eles têm o melhor jogo coletivo do circuito.",
+      publishedAt: "2026-11-28T14:47:00-03:00",
+      likes: 8,
+      user: { name: "Camille", countryCode: "FR", countryName: "França", rating: 3.5 },
+      replies: [
+        {
+          number: 5,
+          text: "Não subestimem a Spirit. Com o donk em forma, qualquer série vira uma moeda no ar.",
+          publishedAt: "2026-11-28T15:21:00-03:00",
+          likes: 5,
+          user: { name: "Dmitri", countryCode: "RU", countryName: "Rússia", rating: 2.5 },
+        },
+      ],
+    },
+  ],
 };

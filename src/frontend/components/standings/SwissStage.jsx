@@ -1,6 +1,18 @@
 import { useId } from "react";
-import BracketMatch from "./BracketMatch.jsx";
+import BracketMatch from "../bracket/BracketMatch.jsx";
 import Standings from "./Standings.jsx";
+
+function groupMatchesByLabel(matches) {
+  const groups = new Map();
+
+  matches.forEach((match) => {
+    const key = match.label ?? "";
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(key ? { ...match, label: undefined } : match);
+  });
+
+  return [...groups].map(([label, groupMatches]) => ({ label, matches: groupMatches }));
+}
 
 function SwissStage({ standings, rounds }) {
   const headingId = useId();
@@ -22,7 +34,12 @@ function SwissStage({ standings, rounds }) {
                   <h4 className="bracket-round-title">{round.title}</h4>
                   <div className="swiss-round-matches">
                     {round.matches.length > 0 ? (
-                      round.matches.map((match) => <BracketMatch key={match.id} match={match} />)
+                      groupMatchesByLabel(round.matches).map((group) => (
+                        <div className="swiss-round-group" key={group.label || "no-label"}>
+                          {group.label && <span className="swiss-group-label">{group.label}</span>}
+                          {group.matches.map((match) => <BracketMatch key={match.id} match={match} />)}
+                        </div>
+                      ))
                     ) : (
                       <p className="swiss-empty">Confrontos ainda não definidos.</p>
                     )}

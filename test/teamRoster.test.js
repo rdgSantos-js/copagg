@@ -9,7 +9,7 @@ let TeamRoster;
 
 before(async () => {
   server = await createServer({ server: { middlewareMode: true, hmr: false }, appType: "custom" });
-  ({ default: TeamRoster } = await server.ssrLoadModule("/src/frontend/components/TeamRoster.jsx"));
+  ({ default: TeamRoster } = await server.ssrLoadModule("/src/frontend/components/team/TeamRoster.jsx"));
 });
 
 after(async () => {

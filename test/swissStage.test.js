@@ -3,7 +3,7 @@ import { after, before, test } from "node:test";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createServer } from "vite";
-import { standingsPreview } from "../src/frontend/data/previewData.js";
+import { standingsPreview, swissStagePreview } from "../src/frontend/data/previewData.js";
 
 let server;
 let SwissStage;
@@ -11,8 +11,8 @@ let Standings;
 
 before(async () => {
   server = await createServer({ server: { middlewareMode: true, hmr: false }, appType: "custom" });
-  ({ default: SwissStage } = await server.ssrLoadModule("/src/frontend/components/SwissStage.jsx"));
-  ({ default: Standings } = await server.ssrLoadModule("/src/frontend/components/Standings.jsx"));
+  ({ default: SwissStage } = await server.ssrLoadModule("/src/frontend/components/standings/SwissStage.jsx"));
+  ({ default: Standings } = await server.ssrLoadModule("/src/frontend/components/standings/Standings.jsx"));
 });
 
 after(async () => {
@@ -97,7 +97,10 @@ test("rejects unsupported statistic values", () => {
 
 test("standings preview displays draws consistently with games played", () => {
   const html = renderToStaticMarkup(React.createElement(Standings, standingsPreview));
-  assert.match(html, /<abbr title="Empates">Empates<\/abbr>/);
+  assert.match(html, /<abbr title="Jogos disputados">J<\/abbr>/);
+  assert.match(html, /<abbr title="Vitórias">V<\/abbr>/);
+  assert.match(html, /<abbr title="Empates">E<\/abbr>/);
+  assert.match(html, /<abbr title="Derrotas">D<\/abbr>/);
   for (const entry of standingsPreview.standings) {
     assert.equal(entry.played, entry.wins + entry.draws + entry.losses);
   }
@@ -109,10 +112,37 @@ test("standings preview renders supplied round balance and points", () => {
     ...standingsPreview,
     standings: [first, { ...second, roundsBalance: null, points: null }],
   }));
-  assert.match(html, /<abbr title="Saldo de rounds">Saldo de Rounds<\/abbr>/);
+  assert.match(html, /<abbr title="Saldo de rounds">SR<\/abbr>/);
   assert.match(html, /<abbr title="Pontos">Pontos<\/abbr>/);
   assert.match(html, /<td>12<\/td><td class="standings-cell-bold">6<\/td>/);
   assert.match(html, /<td>—<\/td><td class="standings-cell-bold">—<\/td>/);
+});
+
+test("standings preview shows map totals matching completed matches", () => {
+  const html = renderToStaticMarkup(React.createElement(Standings, standingsPreview));
+  assert.match(html, /<abbr title="Mapas jogados">MJ<\/abbr>/);
+  assert.match(html, /<abbr title="Mapas ganhos">MG<\/abbr>/);
+  assert.match(html, /<abbr title="Mapas perdidos">MP<\/abbr>/);
+  assert.match(html, /<abbr title="Saldo de mapas">SM<\/abbr>/);
+  assert.match(html, /<td>2<\/td><td>2<\/td><td>0<\/td><td>0<\/td><td>2<\/td><td>2<\/td><td>0<\/td>/);
+
+  for (const entry of standingsPreview.standings) {
+    let mapsWon = 0;
+    let mapsLost = 0;
+    for (const round of swissStagePreview.rounds) {
+      for (const match of round.matches) {
+        if (!match.teams.some((team) => team?.winner)) continue;
+        const index = match.teams.findIndex((team) => team?.name === entry.team.name);
+        if (index === -1) continue;
+        mapsWon += match.teams[index].score;
+        mapsLost += match.teams[1 - index].score;
+      }
+    }
+    assert.equal(entry.mapsWon, mapsWon, entry.team.name);
+    assert.equal(entry.mapsLost, mapsLost, entry.team.name);
+    assert.equal(entry.mapsPlayed, mapsWon + mapsLost, entry.team.name);
+    assert.equal(entry.mapsBalance, mapsWon - mapsLost, entry.team.name);
+  }
 });
 
 test("bold applies only to values in columns configured with true", () => {

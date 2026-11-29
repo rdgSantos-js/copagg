@@ -26,6 +26,11 @@ PORT=3000
 
 Mantenha o `.env` privado; ele está excluído pelo `.gitignore`.
 
+O frontend usa a fonte Manrope local para `FontePrimaria` e `FonteSecundaria`.
+O arquivo está em `src/frontend/fonts/` e sua licença SIL Open Font License em
+`src/frontend/public/OFL-Manrope.txt`. `FonteTerciaria` usa a Segoe UI instalada
+no sistema, com Arial como alternativa quando ela não estiver disponível.
+
 ## Classificação no frontend
 
 O componente `Standings` recebe um objeto com `standings` e, opcionalmente,
