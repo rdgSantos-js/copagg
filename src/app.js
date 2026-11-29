@@ -12,6 +12,8 @@ import express from "express";
 import csgoCatalog from "./backend/routes/csgo/csgoCatalog.js";
 import csgoLiveScores from "./backend/routes/csgo/csgoLiveScores.js";
 import videogames from "./backend/routes/videogames.js";
+import valorantCatalog from "./backend/routes/valorant/valorantCatalog.js";
+import valorantLiveScores from "./backend/routes/valorant/valorantLiveScores.js";
 
 // Cria a instância Express que será iniciada pelo servidor ou reutilizada nos testes.
 const app = express();
@@ -21,5 +23,7 @@ app.use(express.json());
 app.use("/videogames", videogames);
 app.use("/api/csgo", csgoCatalog);
 app.use("/api/csgo/live-scores", csgoLiveScores);
+app.use("/api/valorant", valorantCatalog);
+app.use("/api/valorant/live-scores", valorantLiveScores);
 
 export default app;

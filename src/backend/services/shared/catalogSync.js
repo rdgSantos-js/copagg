@@ -7,39 +7,15 @@
 
 import { getDatabase } from "../../db/database.js";
 import {
-  mapCsgoLeague,
-  mapCsgoSeries,
-  mapCsgoTournament,
+  mapLeague,
+  mapSeries,
+  mapTournament,
   mapPandaScoreVideogame,
-} from "./csgoScoreMapper.js";
-import { createCsgoCatalogUpserts } from "./csgoCatalogUpserts.js";
+} from "./scoreMapper.js";
+import { createCatalogUpserts } from "./catalogUpserts.js";
 import { recordPandaScoreError } from "../../integrations/pandascore/errorLog.js";
-import { PANDASCORE_ENDPOINTS } from "../../integrations/pandascore/endpoints.js";
 
 const PAGE_SIZE = 100;
-const CATALOGS = [
-  {
-    key: "videogames",
-    endpoint: PANDASCORE_ENDPOINTS.videogames,
-    type: "videogame",
-  },
-  {
-    key: "csgo_leagues",
-    endpoint: PANDASCORE_ENDPOINTS.csgo.leagues,
-    type: "league",
-  },
-  {
-    key: "csgo_series",
-    endpoint: PANDASCORE_ENDPOINTS.csgo.series,
-    type: "series",
-  },
-  {
-    key: "csgo_tournaments",
-    endpoint: PANDASCORE_ENDPOINTS.csgo.upcomingTournaments,
-    type: "tournament",
-  },
-];
-
 function persistLeague(league, upserts) {
   upserts.videogame.run({
     ...league.videogame,
@@ -61,7 +37,7 @@ function persistLeague(league, upserts) {
 }
 
 // Persiste uma entidade e seus pais antes de inserir suas chaves estrangeiras.
-function persistCatalogRecord(record, type, upserts) {
+function persistCatalogRecord(record, type, upserts, videogame) {
   if (type === "videogame") {
     const videogame = mapPandaScoreVideogame(record);
     if (!videogame) {
@@ -73,7 +49,7 @@ function persistCatalogRecord(record, type, upserts) {
   }
 
   if (type === "league") {
-    const league = mapCsgoLeague(record);
+    const league = mapLeague(record, videogame);
     if (!league) {
       throw new TypeError("PandaScore returned a league without a valid id.");
     }
@@ -81,7 +57,7 @@ function persistCatalogRecord(record, type, upserts) {
     persistLeague(league, upserts);
 
     for (const rawSeries of Array.isArray(record.series) ? record.series : []) {
-      const series = mapCsgoSeries(rawSeries, { leagueId: league.id });
+      const series = mapSeries(rawSeries, { leagueId: league.id });
       upserts.series.run(series);
     }
     return;
@@ -90,14 +66,15 @@ function persistCatalogRecord(record, type, upserts) {
   if (type === "series") {
     const rawLeague = record.league;
     const leagueId = record.league_id ?? rawLeague?.id ?? null;
-    const league = mapCsgoLeague(
+    const league = mapLeague(
       rawLeague ?? (Number.isInteger(leagueId) ? { id: leagueId } : null),
+      videogame,
     );
     if (league) {
       persistLeague(league, upserts);
     }
 
-    const series = mapCsgoSeries(record, { leagueId });
+    const series = mapSeries(record, { leagueId });
     upserts.series.run(series);
     return;
   }
@@ -108,32 +85,28 @@ function persistCatalogRecord(record, type, upserts) {
     rawSeries?.id ?? record.serie_id ?? record.series_id ?? null;
   const leagueId =
     rawLeague?.id ?? rawSeries?.league_id ?? record.league_id ?? null;
-  const league = mapCsgoLeague(
+  const league = mapLeague(
     rawLeague ?? (Number.isInteger(leagueId) ? { id: leagueId } : null),
+    videogame,
   );
   if (league) {
     persistLeague(league, upserts);
   }
 
   if (Number.isInteger(seriesId)) {
-    const series = mapCsgoSeries(rawSeries, { id: seriesId, leagueId });
+    const series = mapSeries(rawSeries, { id: seriesId, leagueId });
     upserts.series.run(series);
   }
 
-  const tournament = mapCsgoTournament(record, { seriesId, leagueId });
+  const tournament = mapTournament(record, { seriesId, leagueId });
   upserts.tournament.run(tournament);
 }
 
-// Sincroniza um catálogo paginado e atualiza seu horário apenas após a conclusão.
-async function syncCatalog(client, db, catalog, now) {
-  const upserts = createCsgoCatalogUpserts(db);
-  const persistPage = db.transaction((records) => {
-    for (const record of records) {
-      persistCatalogRecord(record, catalog.type, upserts);
-    }
-  });
+// Sincroniza um catálogo paginado e atualiza seus dados após buscar todas as páginas.
+async function syncCatalog(client, db, catalog, now, videogame) {
+  const upserts = createCatalogUpserts(db);
+  const records = [];
   let page = 1;
-  let total = 0;
 
   while (true) {
     let response;
@@ -164,19 +137,7 @@ async function syncCatalog(client, db, catalog, now) {
       throw error;
     }
 
-    try {
-      persistPage(response.data);
-    } catch (error) {
-      recordPandaScoreError(db, error, {
-        endpoint: catalog.endpoint,
-        page,
-        category: "invalid_response",
-        now,
-      });
-      throw error;
-    }
-
-    total += response.data.length;
+    records.push({ page, records: response.data });
     if (response.data.length < PAGE_SIZE) {
       break;
     }
@@ -185,29 +146,58 @@ async function syncCatalog(client, db, catalog, now) {
   }
 
   const fetchedAt = now().toISOString();
-  db.prepare(`
+  const upsertMetadata = db.prepare(`
     INSERT INTO sync_metadata (sync_key, last_success_at)
     VALUES (@syncKey, @fetchedAt)
     ON CONFLICT(sync_key) DO UPDATE SET
       last_success_at = excluded.last_success_at
-  `).run({ syncKey: catalog.key, fetchedAt });
+  `);
+  let currentPage;
+  try {
+    db.transaction(() => {
+      for (const batch of records) {
+        currentPage = batch.page;
+        for (const record of batch.records) {
+          persistCatalogRecord(record, catalog.type, upserts, videogame);
+        }
+      }
+      currentPage = undefined;
+      upsertMetadata.run({ syncKey: catalog.key, fetchedAt });
+    })();
+  } catch (error) {
+    recordPandaScoreError(db, error, {
+      endpoint: catalog.endpoint,
+      page: currentPage,
+      category: currentPage === undefined ? undefined : "invalid_response",
+      now,
+    });
+    throw error;
+  }
 
-  return { catalog: catalog.type, total };
+  return {
+    catalog: catalog.type,
+    total: records.reduce((sum, batch) => sum + batch.records.length, 0),
+  };
 }
 
 // Atualiza os catálogos de ligas, séries e torneios disponíveis no plano Free.
-export async function syncCsgoCatalog({
+export async function syncCatalogs({
   client,
   db = getDatabase(),
   now = () => new Date(),
+  catalogs,
+  videogame,
 } = {}) {
   if (!client || typeof client.get !== "function") {
     throw new TypeError("A PandaScore-compatible HTTP client is required.");
   }
+  if (!Array.isArray(catalogs)) {
+    throw new TypeError("A catalog configuration is required.");
+  }
 
   const results = [];
-  for (const catalog of CATALOGS) {
-    results.push(await syncCatalog(client, db, catalog, now));
+  for (const catalog of catalogs) {
+    results.push(await syncCatalog(client, db, catalog, now, videogame));
   }
   return results;
 }

@@ -15,12 +15,15 @@ import { AxiosError } from "axios";
 import app from "../src/app.js";
 import { createDatabase } from "../src/backend/db/database.js";
 import { getCsgoScoreCache } from "../src/backend/services/csgo/csgoScoreCache.js";
-import { mapCsgoMatch } from "../src/backend/services/csgo/csgoScoreMapper.js";
+import { mapMatch } from "../src/backend/services/shared/scoreMapper.js";
+import { CSGO_VIDEOGAME } from "../src/backend/services/csgo/csgoConfig.js";
 import {
   purgeOldPandaScoreErrorLogs,
   recordPandaScoreError,
 } from "../src/backend/integrations/pandascore/errorLog.js";
-import { syncCsgoLiveScores } from "../src/backend/services/csgo/csgoLiveScores/csgoLiveScoreSync.js";
+import { syncCsgoLiveScores } from "../src/backend/services/csgo/csgoSync.js";
+
+const mapCsgoMatch = (match) => mapMatch(match, CSGO_VIDEOGAME);
 
 // Representa uma partida ao vivo com placares conhecidos para os testes.
 const sampleMatch = {

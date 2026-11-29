@@ -77,6 +77,12 @@ const GAME_DATE_COLUMNS = {
   end_at: "g.end_at",
 };
 
+const MATCH_COMPETITION_JOINS = `
+  LEFT JOIN tournaments t ON t.id = m.tournament_id
+  LEFT JOIN series s ON s.id = COALESCE(m.series_id, t.series_id)
+  LEFT JOIN leagues l ON l.id = COALESCE(m.league_id, t.league_id, s.league_id)
+`;
+
 const MATCH_SELECT = `
   SELECT
     m.id AS matchId,
@@ -164,9 +170,7 @@ const MATCH_SELECT = `
   LEFT JOIN videogames match_vg ON match_vg.id = m.videogame_id
   LEFT JOIN teams winner_team
     ON m.winner_type = 'Team' AND winner_team.id = m.winner_id
-  LEFT JOIN tournaments t ON t.id = m.tournament_id
-  LEFT JOIN series s ON s.id = t.series_id
-  LEFT JOIN leagues l ON l.id = s.league_id
+  ${MATCH_COMPETITION_JOINS}
   LEFT JOIN videogames vg ON vg.id = l.videogame_id
   LEFT JOIN match_teams mt ON mt.match_id = m.id
   LEFT JOIN teams team ON team.id = mt.team_id
@@ -332,7 +336,7 @@ function appendDateConditions(conditions, values, dateRanges, columns) {
 }
 
 // Lista uma entidade do catálogo com pesquisa e paginação local.
-export function listCsgoEntities(
+export function listEntities(
   type,
   {
     page,
@@ -348,7 +352,7 @@ export function listCsgoEntities(
 ) {
   const config = ENTITY_QUERIES[type];
   if (!config) {
-    throw new TypeError("Unsupported Counter-Strike catalog entity.");
+    throw new TypeError("Unsupported catalog entity.");
   }
 
   const conditions = [];
@@ -409,10 +413,10 @@ export function listCsgoEntities(
 }
 
 // Busca uma entidade pelo ID local e inclui seu pai direto quando disponível.
-export function getCsgoEntity(type, id, db = getDatabase()) {
+export function getEntity(type, id, db = getDatabase()) {
   const config = ENTITY_QUERIES[type];
   if (!config) {
-    throw new TypeError("Unsupported Counter-Strike catalog entity.");
+    throw new TypeError("Unsupported catalog entity.");
   }
 
   const lookupColumn =
@@ -639,7 +643,7 @@ function mapMatchRows(rows, db) {
   return attachMatchStreams(groupMatchRows(rows), db);
 }
 
-function getCsgoMatchesByIds(idRows, db, orderBy) {
+function getMatchesByIds(idRows, db, orderBy) {
   if (idRows.length === 0) {
     return [];
   }
@@ -657,7 +661,7 @@ function getCsgoMatchesByIds(idRows, db, orderBy) {
 }
 
 // Reconstrói todas as partidas em andamento sem limitar a paginação da API.
-export function getCsgoRunningMatches(db = getDatabase()) {
+export function getRunningMatches(db = getDatabase()) {
   const rows = db
     .prepare(`
       ${MATCH_SELECT}
@@ -670,7 +674,7 @@ export function getCsgoRunningMatches(db = getDatabase()) {
 }
 
 // Lista partidas por estado ou por entidade pai, com paginação por partida.
-export function listCsgoMatches(
+export function listMatchesFromDb(
   {
     state,
     page,
@@ -725,9 +729,7 @@ export function listCsgoMatches(
     .prepare(
       `SELECT DISTINCT m.id
        FROM matches m
-       LEFT JOIN tournaments t ON t.id = m.tournament_id
-       LEFT JOIN series s ON s.id = t.series_id
-       LEFT JOIN leagues l ON l.id = s.league_id
+       ${MATCH_COMPETITION_JOINS}
        ${where}
        ORDER BY ${orderBy}
        LIMIT ? OFFSET ?`,
@@ -737,21 +739,19 @@ export function listCsgoMatches(
     .prepare(
       `SELECT COUNT(DISTINCT m.id) AS count
        FROM matches m
-       LEFT JOIN tournaments t ON t.id = m.tournament_id
-       LEFT JOIN series s ON s.id = t.series_id
-       LEFT JOIN leagues l ON l.id = s.league_id
+       ${MATCH_COMPETITION_JOINS}
        ${where}`,
     )
     .get(...values).count;
 
   return {
-    data: getCsgoMatchesByIds(idRows, db, orderBy),
+    data: getMatchesByIds(idRows, db, orderBy),
     pagination: { page, perPage, total },
   };
 }
 
 // Busca uma partida local pelo ID ou slug sem chamar a PandaScore.
-export function getCsgoMatch(id, db = getDatabase()) {
+export function getMatch(id, db = getDatabase()) {
   const lookupColumn = typeof id === "string" ? "m.slug" : "m.id";
   const rows = db
     .prepare(`${MATCH_SELECT} WHERE ${lookupColumn} = ? ORDER BY team.id`)
@@ -793,7 +793,7 @@ function groupGameRows(rows) {
 }
 
 // Lista jogos/mapas de uma partida, incluindo os placares das equipes.
-export function listCsgoGames(
+export function listGames(
   matchId,
   { page, perPage, offset, dateRanges = {}, sort },
   db = getDatabase(),
@@ -837,7 +837,7 @@ export function listCsgoGames(
 }
 
 // Busca um jogo/mapa local, sem fazer uma chamada direta ao endpoint Historical.
-export function getCsgoGame(id, db = getDatabase()) {
+export function getGame(id, db = getDatabase()) {
   const rows = db
     .prepare(
       `${GAME_SELECT}

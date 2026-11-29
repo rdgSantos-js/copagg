@@ -1,5 +1,5 @@
 // Prepara os upserts compartilhados pelos sincronizadores de catálogo e partidas.
-export function createCsgoCatalogUpserts(db) {
+export function createCatalogUpserts(db) {
   return {
     videogame: db.prepare(`
       INSERT INTO videogames (pandascore_id, name, slug)

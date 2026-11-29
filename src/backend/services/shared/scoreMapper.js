@@ -69,7 +69,7 @@ function mapNullableBoolean(value) {
 }
 
 // Normaliza uma liga recebida do endpoint de leagues.
-export function mapCsgoLeague(league) {
+export function mapLeague(league, fallbackVideogame) {
   const mappedLeague = mapCompetitionEntity(league);
   if (!mappedLeague) {
     return null;
@@ -79,7 +79,10 @@ export function mapCsgoLeague(league) {
   const videogameSlug =
     typeof videogame?.slug === "string" && videogame.slug
       ? videogame.slug
-      : "cs-go";
+      : fallbackVideogame?.slug;
+  if (!videogameSlug) {
+    throw new TypeError("A videogame is required to map a league.");
+  }
 
   return {
     ...mappedLeague,
@@ -88,7 +91,7 @@ export function mapCsgoLeague(league) {
     videogame: {
       name:
         videogame?.name ??
-        (videogameSlug === "cs-go" ? "Counter-Strike" : videogameSlug),
+        (videogameSlug === fallbackVideogame?.slug ? fallbackVideogame.name : videogameSlug),
       slug: videogameSlug,
     },
   };
@@ -115,7 +118,7 @@ export function mapPandaScoreVideogame(videogame) {
 }
 
 // Normaliza uma série e mantém sua referência à liga correspondente.
-export function mapCsgoSeries(series, fallback = {}) {
+export function mapSeries(series, fallback = {}) {
   const entity =
     series ??
     (Number.isInteger(fallback.id) ? { id: fallback.id } : null);
@@ -123,9 +126,9 @@ export function mapCsgoSeries(series, fallback = {}) {
     return null;
   }
 
-  const league = mapCsgoLeague(entity.league);
+  const leagueId = Number.isInteger(entity.league?.id) ? entity.league.id : null;
   return mapCompetitionEntity(entity, {
-    leagueId: entity.league_id ?? league?.id ?? fallback.leagueId ?? null,
+    leagueId: entity.league_id ?? leagueId ?? fallback.leagueId ?? null,
     fullName: entity.full_name ?? null,
     modifiedAt: entity.modified_at ?? null,
     season: entity.season ?? null,
@@ -136,7 +139,7 @@ export function mapCsgoSeries(series, fallback = {}) {
 }
 
 // Normaliza um torneio e mantém sua referência à série correspondente.
-export function mapCsgoTournament(tournament, fallback = {}) {
+export function mapTournament(tournament, fallback = {}) {
   const entity =
     tournament ??
     (Number.isInteger(fallback.id) ? { id: fallback.id } : null);
@@ -144,7 +147,7 @@ export function mapCsgoTournament(tournament, fallback = {}) {
     return null;
   }
 
-  const series = mapCsgoSeries(entity.serie);
+  const series = mapSeries(entity.serie);
   return mapCompetitionEntity(entity, {
     seriesId:
       entity.serie_id ??
@@ -175,7 +178,7 @@ export function mapCsgoTournament(tournament, fallback = {}) {
 }
 
 // Mapeia uma partida, seus participantes e entidades da hierarquia competitiva.
-export function mapCsgoMatch(match) {
+export function mapMatch(match, fallbackVideogame) {
   if (!match || !Number.isInteger(match.id)) {
     throw new TypeError("PandaScore returned a match without a valid id.");
   }
@@ -189,9 +192,10 @@ export function mapCsgoMatch(match) {
     rawSeries?.league_id ??
     rawTournament?.league_id ??
     match.league_id;
-  const league = mapCsgoLeague(
+  const league = mapLeague(
     rawLeague ??
       (Number.isInteger(rawLeagueId) ? { id: rawLeagueId } : null),
+    fallbackVideogame,
   );
   const rawSeriesId =
     rawSeries?.id ??
@@ -199,12 +203,12 @@ export function mapCsgoMatch(match) {
     rawTournament?.series_id ??
     match.serie_id ??
     match.series_id;
-  const series = mapCsgoSeries(rawSeries, {
+  const series = mapSeries(rawSeries, {
     id: rawSeriesId,
     leagueId: league?.id,
   });
   const rawTournamentId = rawTournament?.id ?? match.tournament_id;
-  const tournament = mapCsgoTournament(rawTournament, {
+  const tournament = mapTournament(rawTournament, {
     id: rawTournamentId,
     seriesId: series?.id,
     leagueId: league?.id,

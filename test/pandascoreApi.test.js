@@ -10,7 +10,8 @@ import assert from "node:assert/strict";
 import "dotenv/config";
 import test from "node:test";
 import { PANDASCORE_ENDPOINTS } from "../src/backend/integrations/pandascore/endpoints.js";
-import { mapCsgoMatch } from "../src/backend/services/csgo/csgoScoreMapper.js";
+import { mapMatch } from "../src/backend/services/shared/scoreMapper.js";
+import { CSGO_VIDEOGAME } from "../src/backend/services/csgo/csgoConfig.js";
 
 const useRealApi = process.env.PANDASCORE_USE_REAL_API === "true";
 
@@ -42,7 +43,7 @@ test(
     assert.ok(response.data.length <= 1);
 
     if (response.data.length === 1) {
-      const match = mapCsgoMatch(response.data[0]);
+      const match = mapMatch(response.data[0], CSGO_VIDEOGAME);
       assert.ok(Number.isInteger(match.matchId));
       assert.ok(Array.isArray(match.teams));
     }

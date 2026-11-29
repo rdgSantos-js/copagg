@@ -5,7 +5,7 @@
 
 
 
-// Reúne os endpoints de Counter-Strike para evitar caminhos duplicados no código.
+// Reúne os endpoints por jogo para evitar caminhos duplicados no código.
 export const PANDASCORE_ENDPOINTS = Object.freeze({
   videogames: "/videogames",
   csgo: Object.freeze({
@@ -15,5 +15,13 @@ export const PANDASCORE_ENDPOINTS = Object.freeze({
     upcomingMatches: "/csgo/matches/upcoming",
     runningMatches: "/csgo/matches/running",
     pastMatches: "/csgo/matches/past",
+  }),
+  valorant: Object.freeze({
+    leagues: "/valorant/leagues",
+    series: "/valorant/series",
+    upcomingTournaments: "/valorant/tournaments/upcoming",
+    upcomingMatches: "/valorant/matches/upcoming",
+    runningMatches: "/valorant/matches/running",
+    pastMatches: "/valorant/matches/past",
   }),
 });

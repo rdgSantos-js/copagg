@@ -1,6 +1,5 @@
 // ------------------------------------------------------------------------------------------
-// Consulta todas as páginas do endpoint de partidas em andamento de Counter-Strike na
-// PandaScore, converte cada resultado para o formato interno e persiste o snapshot em uma
+// Consulta todas as páginas de partidas da PandaScore, converte os resultados e persiste em uma
 // única transação SQLite. Só atualiza o cache após o commit; se a chamada ou validação
 // falhar, mantém os dados anteriores intactos.
 // ------------------------------------------------------------------------------------------
@@ -8,32 +7,15 @@
 
 
 
-import { getDatabase } from "../../../db/database.js";
-import { hydrateCsgoScoreCache } from "../csgoScoreCache.js";
-import { mapCsgoMatch } from "../csgoScoreMapper.js";
-import { createCsgoCatalogUpserts } from "../csgoCatalogUpserts.js";
-import { recordPandaScoreError } from "../../../integrations/pandascore/errorLog.js";
-import { PANDASCORE_ENDPOINTS } from "../../../integrations/pandascore/endpoints.js";
+import { getDatabase } from "../../db/database.js";
+import { mapMatch } from "./scoreMapper.js";
+import { createCatalogUpserts } from "./catalogUpserts.js";
+import { recordPandaScoreError } from "../../integrations/pandascore/errorLog.js";
 
 const PAGE_SIZE = 100;
 const PAST_MATCH_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
-const MATCH_SYNC_CONFIG = {
-  upcoming: {
-    endpoint: PANDASCORE_ENDPOINTS.csgo.upcomingMatches,
-    syncKey: "csgo_upcoming",
-  },
-  running: {
-    endpoint: PANDASCORE_ENDPOINTS.csgo.runningMatches,
-    syncKey: "csgo_running",
-  },
-  past: {
-    endpoint: PANDASCORE_ENDPOINTS.csgo.pastMatches,
-    syncKey: "csgo_past",
-  },
-};
-
 // Busca partidas de um estado e limita o histórico passado aos últimos 30 dias.
-async function fetchMatches(client, db, now, state, config) {
+async function fetchMatches(client, db, now, state, config, videogame) {
   const matches = [];
   let page = 1;
   const pastCutoff =
@@ -77,7 +59,7 @@ async function fetchMatches(client, db, now, state, config) {
 
     let mappedPage;
     try {
-      mappedPage = response.data.map(mapCsgoMatch);
+      mappedPage = response.data.map((match) => mapMatch(match, videogame));
     } catch (error) {
       recordPandaScoreError(db, error, {
         endpoint: config.endpoint,
@@ -115,21 +97,27 @@ async function fetchMatches(client, db, now, state, config) {
 }
 
 // Sincroniza um estado de partidas e persiste sua hierarquia em uma transação.
-export async function syncCsgoMatches({
+export async function syncMatches({
   state = "running",
   client,
   db = getDatabase(),
   now = () => new Date(),
+  syncConfig,
+  hydrateCache,
+  videogame,
 } = {}) {
   if (!client || typeof client.get !== "function") {
     throw new TypeError("A PandaScore-compatible HTTP client is required.");
   }
-  const config = MATCH_SYNC_CONFIG[state];
+  const config = syncConfig?.[state];
   if (!config) {
     throw new TypeError("Match state must be upcoming, running, or past.");
   }
+  if (typeof hydrateCache !== "function") {
+    throw new TypeError("A score snapshot function is required.");
+  }
 
-  const matches = await fetchMatches(client, db, now, state, config);
+  const matches = await fetchMatches(client, db, now, state, config, videogame);
   const fetchedAt = now().toISOString();
 
   const deactivateMatches = db.prepare(
@@ -141,7 +129,7 @@ export async function syncCsgoMatches({
     league: upsertLeague,
     series: upsertSeries,
     tournament: upsertTournament,
-  } = createCsgoCatalogUpserts(db);
+  } = createCatalogUpserts(db);
   const upsertTeam = db.prepare(`
     INSERT INTO teams
       (id, name, slug, acronym, image_url, dark_mode_image_url, location,
@@ -426,13 +414,6 @@ export async function syncCsgoMatches({
     upsertMetadata.run({ syncKey: config.syncKey, fetchedAt });
   })(matches);
 
-  return hydrateCsgoScoreCache(db);
+  return hydrateCache(db);
 }
 
-// Mantém a função anterior como atalho para sincronizar partidas ao vivo.
-export function syncCsgoLiveScores(options = {}) {
-  return syncCsgoMatches({
-    ...options,
-    state: "running",
-  });
-}

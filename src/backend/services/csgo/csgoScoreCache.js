@@ -1,7 +1,8 @@
 // Mantém em memória o snapshot de placares reconstruído a partir do SQLite.
 
-import { getDatabase } from "../../db/database.js";
-import { getCsgoRunningMatches } from "./csgoCatalogQueries.js";
+import { readScoreSnapshot } from "../shared/scoreSnapshot.js";
+import { getCsgoDatabase } from "./csgoDatabase.js";
+import { CSGO_MATCH_CONFIG } from "./csgoConfig.js";
 
 let cache = {
   matches: [],
@@ -9,17 +10,8 @@ let cache = {
 };
 
 // Reconstrói o snapshot local sem consultar a PandaScore.
-export function hydrateCsgoScoreCache(db = getDatabase()) {
-  const matches = getCsgoRunningMatches(db);
-  const metadata = db
-    .prepare("SELECT last_success_at FROM sync_metadata WHERE sync_key = ?")
-    .get("csgo_running");
-
-  cache = {
-    matches,
-    updatedAt: metadata?.last_success_at ?? null,
-  };
-
+export function hydrateCsgoScoreCache(db = getCsgoDatabase()) {
+  cache = readScoreSnapshot(db, CSGO_MATCH_CONFIG.running.syncKey);
   return getCsgoScoreCache();
 }
 

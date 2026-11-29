@@ -1,6 +1,6 @@
 # Copa.gg
 
-Estágio de desenvolvimento: API local de Counter-Strike. O serviço sincroniza os dados da
+Estágio de desenvolvimento: API local de Counter-Strike e Valorant. O serviço sincroniza os dados da
 PandaScore com o SQLite e atende às rotas locais sem fazer uma chamada à API externa
 a cada solicitação do usuário.
 
@@ -80,7 +80,8 @@ Para iniciar somente o backend:
 npm run dev
 ```
 
-O servidor carrega o cache de placares do SQLite e, em seguida, sincroniza:
+O servidor carrega o cache de placares de Counter-Strike do SQLite e, em seguida,
+sincroniza Counter-Strike e Valorant:
 
 - Partidas em andamento a cada 30 segundos.
 - Próximas partidas a cada 5 minutos.
@@ -88,9 +89,18 @@ O servidor carrega o cache de placares do SQLite e, em seguida, sincroniza:
 - Videogames, ligas, séries e próximos torneios a cada 24 horas. O catálogo de
   videogames é sincronizado pelo endpoint público `/videogames` da PandaScore.
 
-O banco SQLite fica no diretório `data/`, que é ignorado pelo Git. Falhas de
-sincronização são registradas e não substituem os dados da última sincronização
-bem-sucedida.
+Os dados de Counter-Strike ficam em `data/pandascore.sqlite` e os de Valorant
+em `data/valorant.sqlite`, para que cada sincronização mantenha suas partidas
+isoladas. O catálogo de videogames e a configuração de disponibilidade continuam
+no banco principal; ativar ou desativar um jogo não altera o agendamento.
+A lógica comum de rotas e serviços fica em `src/backend/routes/shared/` e
+`src/backend/services/shared/`. Em `services/csgo/` e `services/valorant/`,
+cada jogo organiza sua configuração, conexão, placares, sincronização e
+agendamento em arquivos equivalentes. Counter-Strike mantém os placares em
+memória; Valorant os lê diretamente do seu banco local.
+O diretório `data/` é ignorado pelo Git. Falhas de sincronização são registradas.
+Se uma sincronização de partidas ou de um catálogo falhar, os dados anteriores
+desse conjunto são preservados; outros catálogos já concluídos permanecem atualizados.
 
 ## Rota de placares ao vivo
 
@@ -98,12 +108,15 @@ bem-sucedida.
 GET /api/csgo/live-scores
 ```
 
+A rota equivalente para Valorant é `GET /api/valorant/live-scores`.
+
 A resposta contém as partidas em andamento, o placar atual de cada equipe, o horário
 da última atualização bem-sucedida e a propriedade `isStale`, que indica se os dados
 estão desatualizados. Essa rota lê o cache local e não consulta a PandaScore.
 
 O agendador solicita até 100 partidas por página. Uma página de partidas em andamento
-a cada 30 segundos equivale a aproximadamente 120 chamadas à PandaScore por hora.
+a cada 30 segundos equivale a aproximadamente 120 chamadas à PandaScore por hora
+por jogo, ou 240 chamadas por hora para os dois jogos.
 As páginas de próximas e partidas passadas, além da paginação dos catálogos, aumentam
 esse total. Monitore os logs de requisições e mantenha margem para novas tentativas
 dentro do limite por hora do plano Free.
@@ -115,6 +128,10 @@ restritos de detalhes de partidas ou de jogos da PandaScore. Um detalhe ou jogo 
 estará disponível se tiver vindo em uma resposta já sincronizada de um endpoint
 disponível no plano Free. Os times listados e consultados localmente são os que
 apareceram nas partidas sincronizadas.
+
+As rotas de catálogo de Valorant usam os mesmos caminhos e parâmetros da tabela
+abaixo, substituindo `/api/csgo` por `/api/valorant`, e consultam exclusivamente
+o banco de Valorant.
 
 `GET /videogames` retorna um array JSON com todas as linhas da tabela
 `videogames`, incluindo jogos ativos e inativos. O campo `isActive` é retornado
@@ -181,7 +198,7 @@ e `end_at`. Esses parâmetros podem ser combinados com paginação e filtros de 
 ## Registros de erros
 
 Erros HTTP, de rede, timeout e respostas inválidas da PandaScore são armazenados na
-tabela SQLite `api_error_logs`. Os registros incluem endpoint, página, categoria,
+tabela SQLite `api_error_logs` do banco correspondente ao jogo. Os registros incluem endpoint, página, categoria,
 status HTTP, código de erro seguro e mensagem sanitizada. Tokens, cabeçalhos de
 requisição e corpos de resposta não são armazenados. Os registros com mais de 30 dias
 são removidos na inicialização e quando um novo erro é registrado. Se o SQLite não
