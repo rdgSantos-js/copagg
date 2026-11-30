@@ -1,3 +1,8 @@
+// ------------------------------------------------------------------------------------------
+// Exibe uma partida em formato compacto, incluindo equipes e disponibilidade do placar.
+// ------------------------------------------------------------------------------------------
+
+// Renderiza um confronto compacto com placares apenas quando estão disponíveis.
 function SmallMatchCard({ match }) {
   const hasMissingScore = match.teams.some((team) => team.score === null);
 

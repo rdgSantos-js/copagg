@@ -1,6 +1,11 @@
+// ------------------------------------------------------------------------------------------
+// Expõe rotas para consultar os jogos cadastrados e alterar se cada jogo está ativo.
+// ------------------------------------------------------------------------------------------
+
 import { Router } from "express";
 import { getDatabase } from "../db/database.js";
 
+// Cria endpoints de videogames usando o banco padrão ou uma conexão injetada.
 export function createVideogamesRouter(options = {}) {
   const router = Router();
   const getDb = options.db ? () => options.db : () => getDatabase();

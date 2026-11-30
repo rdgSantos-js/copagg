@@ -1,3 +1,8 @@
+// ------------------------------------------------------------------------------------------
+// Agenda sincronizações periódicas de partidas e catálogos e permite interromper os trabalhos.
+// ------------------------------------------------------------------------------------------
+
+// Agenda sincronizações por estado e catálogo, registrando resultados e erros de execução.
 export function startScoreScheduler({
   syncMatches,
   syncCatalog,
@@ -30,6 +35,7 @@ export function startScoreScheduler({
     { name: catalogJobName, delay: 15_000, interval: catalogIntervalMs, run: syncCatalog },
   ];
 
+  // Executa uma tarefa, registra seu resultado e agenda a próxima execução.
   async function runJob(job) {
     try {
       const result = await job.run();
@@ -48,6 +54,7 @@ export function startScoreScheduler({
     }
   }
 
+  // Agenda uma execução e acompanha sua promessa para permitir encerramento seguro.
   function schedule(job, delay) {
     const timer = setTimeout(() => {
       timers.delete(timer);

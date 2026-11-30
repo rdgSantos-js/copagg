@@ -1,8 +1,13 @@
+// ------------------------------------------------------------------------------------------
+// Exibe uma publicação do fórum com autor, avaliação e ações de interação.
+// ------------------------------------------------------------------------------------------
+
 import { useState } from "react";
 import CountryFlag from "../common/CountryFlag.jsx";
 
 const MAX_RATING = 5;
 
+// Converte a avaliação em estrelas preenchidas e fornece um rótulo acessível.
 function StarRating({ rating }) {
   const value = Math.min(MAX_RATING, Math.max(0, Number(rating) || 0));
   const label = `Avaliação ${value.toLocaleString("pt-BR")} de ${MAX_RATING} estrelas`;
@@ -21,19 +26,27 @@ function StarRating({ rating }) {
   );
 }
 
-function ForumThread({ thread, onLike, onReport, onReply }) {
+// Renderiza o conteúdo de uma publicação e controla suas ações locais.
+function ForumThread({ thread, onLike, onReport, onReply, onToggleCollapse, isCollapsed, hasReplies }) {
   const [liked, setLiked] = useState(false);
   const [reported, setReported] = useState(false);
   const { number, title, text, publishedAt, user, likes = 0 } = thread;
 
+  // Alterna a curtida local e notifica o componente consumidor.
   function handleLike() {
     setLiked((current) => !current);
     onLike?.(thread);
   }
 
+  // Marca a publicação como denunciada e notifica o componente consumidor.
   function handleReport() {
     setReported(true);
     onReport?.(thread);
+  }
+
+  // Alterna o colapso das respostas filhas.
+  function handleToggleCollapse() {
+    onToggleCollapse?.(number);
   }
 
   return (
@@ -42,7 +55,15 @@ function ForumThread({ thread, onLike, onReport, onReply }) {
         {title ? (
           <h3 className="forum-title">{title}</h3>
         ) : (
-          <span className="forum-number">#{number}</span>
+          <button
+            className={`forum-number-button ${isCollapsed ? "collapsed" : ""}`}
+            type="button"
+            onClick={handleToggleCollapse}
+            title={hasReplies ? (isCollapsed ? "Expandir respostas" : "Colapsar respostas") : "Sem respostas"}
+            disabled={!hasReplies}
+          >
+            #{number} {hasReplies && <span className="collapse-indicator">{isCollapsed ? "▶" : "▼"}</span>}
+          </button>
         )}
         <div className="forum-author-info">
           <div className="forum-author-name">

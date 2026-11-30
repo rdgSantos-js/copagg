@@ -1,6 +1,11 @@
+// ------------------------------------------------------------------------------------------
+// Apresenta imagem, identificação, detalhes e links de um time, torneio ou jogador.
+// ------------------------------------------------------------------------------------------
+
 import { useId } from "react";
 import CountryFlag from "./CountryFlag.jsx";
 
+// Exibe a identidade e os detalhes de uma entidade competitiva e seus links sociais.
 function HeaderCard({
   name,
   eyebrow,

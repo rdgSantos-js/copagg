@@ -30,6 +30,7 @@ function parseId(request, response) {
   return id;
 }
 
+// Aceita IDs numéricos ou slugs válidos e responde com erro para identificadores inválidos.
 function parseIdOrSlug(request, response, entityType) {
   const { id } = request.params;
   if (/^\d+$/.test(id)) {

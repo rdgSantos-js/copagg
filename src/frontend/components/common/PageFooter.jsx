@@ -1,3 +1,8 @@
+// ------------------------------------------------------------------------------------------
+// Renderiza o rodapé compartilhado pelas páginas da aplicação.
+// ------------------------------------------------------------------------------------------
+
+// Apresenta as informações de encerramento comuns às páginas.
 function PageFooter() {
   return (
     <footer className="page-footer">

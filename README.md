@@ -71,8 +71,14 @@ da interface usa dados locais e não consulta a API.
 No Windows, execute `iniciar.bat` na raiz do projeto para iniciar o backend e o
 frontend em janelas separadas. Para encerrá-los, pressione `Ctrl+C` em cada janela.
 O endereço do frontend aparece na janela correspondente.
-Durante o desenvolvimento, o Vite encaminha `/videogames` para o backend usando a
-porta `PORT` (3000 por padrão).
+Durante o desenvolvimento, o Vite encaminha `/videogames`, `/api/csgo` e
+`/api/valorant` para o backend usando a porta `PORT` (3000 por padrão).
+
+A página de partidas consulta os dados locais de Counter-Strike e Valorant
+selecionados no filtro. Cada grupo tem paginação própria de 10 partidas, ordenadas
+por data independentemente do jogo. Partidas em andamento, próximas e finalizadas são atualizadas,
+respectivamente, a cada 30 segundos, 5 minutos e 1 hora enquanto a página está aberta.
+As partidas finalizadas seguem o limite de 30 dias da API.
 
 Para iniciar somente o backend:
 
@@ -194,6 +200,9 @@ ou `sort=-campo` (decrescente). Por exemplo, `sort=-begin_at` mostra primeiro as
 partidas mais recentes. Séries e torneios aceitam `begin_at` e `end_at`; partidas
 aceitam `begin_at`, `expected_begin_at` e `end_at`; jogos/mapas aceitam `begin_at`
 e `end_at`. Esses parâmetros podem ser combinados com paginação e filtros de estado.
+Para ordenar partidas pela data de início disponível, use `sort=effective_begin_at`
+(ou `sort=-effective_begin_at`): usa `begin_at`, ou `expected_begin_at` quando
+ausente, e deixa partidas sem data ao final.
 
 ## Registros de erros
 

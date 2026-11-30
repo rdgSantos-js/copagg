@@ -1,3 +1,8 @@
+// ------------------------------------------------------------------------------------------
+// Consulta e atualiza os videogames disponíveis na API, validando os dados recebidos.
+// ------------------------------------------------------------------------------------------
+
+// Verifica se a resposta da API contém os campos obrigatórios de um videogame.
 function validateVideogame(videogame) {
   if (
     !videogame ||
@@ -12,6 +17,7 @@ function validateVideogame(videogame) {
   return videogame;
 }
 
+// Busca e valida a lista completa de videogames cadastrados.
 export async function fetchVideogames(fetchImplementation = globalThis.fetch) {
   const response = await fetchImplementation("/videogames");
   if (!response.ok) {
@@ -24,6 +30,7 @@ export async function fetchVideogames(fetchImplementation = globalThis.fetch) {
   return videogames.map(validateVideogame);
 }
 
+// Atualiza a disponibilidade de um videogame e valida a representação devolvida.
 export async function updateVideogame(id, isActive, fetchImplementation = globalThis.fetch) {
   const response = await fetchImplementation(`/videogames/${encodeURIComponent(id)}`, {
     method: "PUT",
@@ -40,6 +47,7 @@ export async function updateVideogame(id, isActive, fetchImplementation = global
   return videogame;
 }
 
+// Busca os jogos ativos e adapta seus identificadores e nomes para o seletor de esports.
 export async function fetchActiveVideogames(fetchImplementation = globalThis.fetch) {
   const response = await fetchImplementation("/videogames");
   if (!response.ok) {

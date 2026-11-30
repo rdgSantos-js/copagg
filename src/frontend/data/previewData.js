@@ -1,3 +1,7 @@
+// ------------------------------------------------------------------------------------------
+// Fornece dados demonstrativos usados para apresentar os componentes da interface.
+// ------------------------------------------------------------------------------------------
+
 export const matches = [
   {
     competition: "BLAST Premier · Semifinal",
@@ -110,6 +114,7 @@ export const navigation = [
   { label: "Torneios" },
 ];
 
+// Cria o objeto de equipe usado nos exemplos de cartões de partida.
 const matchTeam = (name, abbreviation, score = null) => ({ name, abbreviation, score });
 
 export const matchesPagePreview = {
@@ -167,6 +172,24 @@ export const featuredTeam = {
   ],
 };
 
+export const matchHeaderPreview = {
+  esport: "cs-go",
+  competition: "BLAST Premier · Semifinal",
+  status: "AO VIVO",
+  statusType: "live",
+  date: "30/11/2026",
+  time: "18:42",
+  teams: [
+    { name: "FURIA", abbreviation: "FUR", score: 11, imageUrl: featuredTeam.imageUrl },
+    { name: "NAVI", abbreviation: "NAVI", score: 9, imageUrl: "https://commons.wikimedia.org/wiki/Special:FilePath/NAVI-Logo.svg" },
+  ],
+};
+
+export const matchStreamsPreview = [
+  { id: "gaules", name: "Gaules", platform: "twitch", embedUrl: "https://player.twitch.tv/?channel=gaules&autoplay=false" },
+  { id: "furia", name: "FURIA", platform: "twitch", embedUrl: "https://player.twitch.tv/?channel=furiatv&autoplay=false" },
+];
+
 export const featuredTournament = {
   name: "IEM Kraków 2026",
   subtitle: "Counter-Strike 2",
@@ -193,6 +216,7 @@ export const featuredPlayer = {
   ]
 };
 
+// Cria uma equipe de exemplo com placar e estado de vitória para as chaves.
 const bracketTeam = (name, abbreviation, score = null, winner = false) => ({
   name,
   abbreviation,

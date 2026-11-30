@@ -118,3 +118,12 @@ test("keeps focus inside when pressing option text without blocking the checkbox
   onPointerDown({ target: { tagName: "DIV", closest: () => null }, preventDefault });
   assert.equal(prevented, false);
 });
+
+test("closes the game selector on escape", () => {
+  const selector = EsportSelector({ esports: [], selected: [], onChange: () => {} });
+  let focused = false;
+  const target = { open: true, querySelector: () => ({ focus: () => { focused = true; } }) };
+  selector.props.onKeyDown({ key: "Escape", currentTarget: target });
+  assert.equal(target.open, false);
+  assert.equal(focused, true);
+});

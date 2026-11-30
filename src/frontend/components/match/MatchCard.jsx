@@ -1,5 +1,10 @@
+// ------------------------------------------------------------------------------------------
+// Apresenta um cartão detalhado de partida com status, equipes e informações do confronto.
+// ------------------------------------------------------------------------------------------
+
 import Icon from "../common/Icon.jsx";
 
+// Apresenta em um cartão os dados, o estado e os participantes da partida.
 function MatchCard({ match }) {
   return (
     <article className="match-card">

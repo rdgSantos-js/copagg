@@ -1,7 +1,12 @@
+// ------------------------------------------------------------------------------------------
+// Combina rodadas da fase suíça e a tabela de classificação das equipes.
+// ------------------------------------------------------------------------------------------
+
 import { useId } from "react";
 import BracketMatch from "../bracket/BracketMatch.jsx";
 import Standings from "./Standings.jsx";
 
+// Agrupa confrontos que compartilham um rótulo de rodada.
 function groupMatchesByLabel(matches) {
   const groups = new Map();
 
@@ -14,6 +19,7 @@ function groupMatchesByLabel(matches) {
   return [...groups].map(([label, groupMatches]) => ({ label, matches: groupMatches }));
 }
 
+// Apresenta a classificação e os confrontos organizados por rodada suíça.
 function SwissStage({ standings, rounds }) {
   const headingId = useId();
 

@@ -1,3 +1,7 @@
+// ------------------------------------------------------------------------------------------
+// Agenda a sincronização periódica de partidas e catálogos de Counter-Strike.
+// ------------------------------------------------------------------------------------------
+
 import { pandascore } from "../../integrations/pandascore/client.js";
 import { startScoreScheduler } from "../shared/scoreScheduler.js";
 import { getCsgoDatabase } from "./csgoDatabase.js";
@@ -5,6 +9,7 @@ import { syncCsgoCatalog, syncCsgoMatches } from "./csgoSync.js";
 
 let stopActiveScheduler;
 
+// Inicia as tarefas periódicas de Counter-Strike e reutiliza a instância já ativa.
 export function startCsgoScoreScheduler({
   client = pandascore,
   db = getCsgoDatabase(),
@@ -28,6 +33,7 @@ export function startCsgoScoreScheduler({
     syncMatches: (state) => syncCsgoMatches({ client, db, state }),
     syncCatalog: () => syncCsgoCatalog({ client, db }),
   });
+  // Interrompe o agendador e libera a referência global para permitir reinício.
   const stopScheduler = () => {
     if (stopActiveScheduler === stopScheduler) {
       stopActiveScheduler = undefined;

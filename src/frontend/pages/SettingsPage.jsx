@@ -1,7 +1,12 @@
+// ------------------------------------------------------------------------------------------
+// Permite consultar e ativar ou desativar os videogames disponíveis na aplicação.
+// ------------------------------------------------------------------------------------------
+
 import { useEffect, useRef, useState } from "react";
 import { fetchVideogames, updateVideogame } from "../api/videogames.js";
 import PageFooter from "../components/common/PageFooter.jsx";
 
+// Carrega a configuração dos jogos e oferece controles para alterar sua disponibilidade.
 function SettingsPage({ onVideogamesChange }) {
   const [videogames, setVideogames] = useState([]);
   const videogamesRef = useRef([]);
@@ -29,6 +34,7 @@ function SettingsPage({ onVideogamesChange }) {
     return () => { cancelled = true; };
   }, [loadAttempt, onVideogamesChange]);
 
+  // Persiste a ativação do jogo e atualiza o estado ou registra o erro da operação.
   async function toggleVideogame(game) {
     setPending((current) => [...current, game.id]);
     setErrors((current) => ({ ...current, [game.id]: false }));

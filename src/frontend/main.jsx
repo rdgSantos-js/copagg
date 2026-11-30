@@ -1,3 +1,7 @@
+// ------------------------------------------------------------------------------------------
+// Inicializa a interface React no elemento raiz do documento HTML.
+// ------------------------------------------------------------------------------------------
+
 import React from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App.jsx";

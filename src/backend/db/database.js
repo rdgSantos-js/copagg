@@ -14,6 +14,7 @@ import { fileURLToPath } from "node:url";
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 const defaultDatabasePath = resolve(projectRoot, "data", "pandascore.sqlite");
 
+// Adiciona apenas as colunas ausentes para compatibilidade com bancos já existentes.
 function addMissingColumns(db, tableName, columns) {
   const existingColumns = new Set(
     db.pragma(`table_info(${tableName})`).map((column) => column.name),

@@ -17,6 +17,33 @@ import { createDatabase } from "../src/backend/db/database.js";
 import { PANDASCORE_ENDPOINTS } from "../src/backend/integrations/pandascore/endpoints.js";
 import { createCsgoCatalogRouter } from "../src/backend/routes/csgo/csgoCatalog.js";
 import { syncCsgoCatalog, syncCsgoMatches } from "../src/backend/services/csgo/csgoSync.js";
+import { listMatchesFromDb, parseLocalDateOptions } from "../src/backend/services/shared/catalogQueries.js";
+
+test("sorts matches by their available start date before pagination", (t) => {
+  const db = createDatabase(":memory:");
+  t.after(() => db.close());
+  const insert = db.prepare(`
+    INSERT INTO matches (id, status, begin_at, expected_begin_at, fetched_at)
+    VALUES (?, 'running', ?, ?, '2026-01-01T00:00:00Z')
+  `);
+  insert.run(1, "2026-01-03T12:00:00Z", null);
+  insert.run(2, null, "2026-01-01T12:00:00Z");
+  insert.run(3, "2026-01-02T12:00:00Z", null);
+  insert.run(4, null, null);
+
+  const query = (sort, page = 1, perPage = 10) => listMatchesFromDb({
+    state: "running",
+    page,
+    perPage,
+    offset: (page - 1) * perPage,
+    ...parseLocalDateOptions({ sort }, "matches"),
+  }, db).data.map(({ matchId }) => matchId);
+
+  assert.deepEqual(query("effective_begin_at"), [2, 3, 1, 4]);
+  assert.deepEqual(query("-effective_begin_at"), [1, 3, 2, 4]);
+  assert.deepEqual(query("effective_begin_at", 2, 2), [1, 4]);
+  assert.deepEqual(query("begin_at"), [2, 4, 3, 1]);
+});
 
 test("migrates existing leagues to the videogames relation", (t) => {
   const directory = mkdtempSync(join(tmpdir(), "copagg-db-migration-"));

@@ -1,3 +1,7 @@
+// ------------------------------------------------------------------------------------------
+// Monta a aplicação, coordena tema e jogos ativos e escolhe a página pela rota atual.
+// ------------------------------------------------------------------------------------------
+
 import { useCallback, useEffect, useRef, useState } from "react";
 import Bracket from "./components/bracket/Bracket.jsx";
 import BrandMark from "./components/common/BrandMark.jsx";
@@ -9,10 +13,13 @@ import MatchesPage from "./pages/MatchesPage.jsx";
 import SettingsPage from "./pages/SettingsPage.jsx";
 import SectionHeading from "./components/common/SectionHeading.jsx";
 import ThemeToggle from "./components/common/ThemeToggle.jsx";
+import UserMenu from "./components/common/UserMenu.jsx";
 import ForumTopic from "./components/forum/ForumTopic.jsx";
 import HorizontalMatchList from "./components/match/HorizontalMatchList.jsx";
 import MatchCard from "./components/match/MatchCard.jsx";
 import MatchColumn from "./components/match/MatchColumn.jsx";
+import MatchHeader from "./components/match/MatchHeader.jsx";
+import MatchStreams from "./components/match/MatchStreams.jsx";
 import Standings from "./components/standings/Standings.jsx";
 import SwissStage from "./components/standings/SwissStage.jsx";
 import TeamGrid from "./components/team/TeamGrid.jsx";
@@ -25,9 +32,10 @@ import {
   featuredTeam,
   featuredTournament,
   matchFilters,
+  matchHeaderPreview,
+  matchStreamsPreview,
   matches,
   navigation,
-  matchesPagePreview,
   palette,
   standingsPreview,
   swissStagePreview,
@@ -36,11 +44,13 @@ import {
   teamRosterPreview,
 } from "./data/previewData.js";
 
+// Recupera a preferência de tema salva ou indica que deve seguir o tema do sistema.
 function readThemeMode() {
   const savedTheme = window.localStorage.getItem("copagg-theme");
   return savedTheme === "light" || savedTheme === "dark" ? savedTheme : "system";
 }
 
+// Coordena a navegação, os filtros de jogos e o estado visual das páginas.
 function App() {
   const [themeMode, setThemeMode] = useState(readThemeMode);
   const [systemDark, setSystemDark] = useState(
@@ -54,11 +64,13 @@ function App() {
   const videogamesRevision = useRef(0);
 
   useEffect(() => {
+    // Mantém a página selecionada sincronizada com mudanças no fragmento da URL.
     const updateRoute = () => setRoute(window.location.hash.replace("#", ""));
     window.addEventListener("hashchange", updateRoute);
     return () => window.removeEventListener("hashchange", updateRoute);
   }, []);
   const theme = themeMode === "system" ? (systemDark ? "dark" : "light") : themeMode;
+  // Filtra os dados demonstrativos pelos esports marcados no seletor.
   const visibleMatches = (items) =>
     selectedEsports === null
       ? items
@@ -87,6 +99,7 @@ function App() {
     };
   }, []);
 
+  // Reflete alterações de disponibilidade dos jogos na seleção e no status da aplicação.
   const syncVideogames = useCallback((games, updated) => {
     videogamesRevision.current += 1;
     const active = games.filter((game) => game.isActive).map((game) => ({ id: game.slug, label: game.name }));
@@ -102,6 +115,7 @@ function App() {
 
   useEffect(() => {
     const preference = window.matchMedia("(prefers-color-scheme: dark)");
+    // Atualiza o tema efetivo quando a preferência do sistema operacional muda.
     const updateSystemTheme = (event) => setSystemDark(event.matches);
     preference.addEventListener("change", updateSystemTheme);
     return () => preference.removeEventListener("change", updateSystemTheme);
@@ -116,6 +130,7 @@ function App() {
     }
   }, [theme, themeMode]);
 
+  // Alterna para o tema oposto ao que está sendo exibido.
   function toggleTheme() {
     setThemeMode(theme === "dark" ? "light" : "dark");
   }
@@ -147,42 +162,27 @@ function App() {
             <input type="search" placeholder="Buscar..." aria-label="Buscar" />
           </div>
           <div className="topbar-actions">
-            <a className="settings-link" href="#configuracoes" aria-label="Configurações" aria-current={route === "configuracoes" ? "page" : undefined}>
-              <Icon name="settings" />
-            </a>
             {esportsStatus === "loading" && (
-              <span className="esport-selector-status" role="status">
-                Carregando jogos...
-              </span>
+              <span className="esport-selector-status" role="status">Carregando jogos...</span>
             )}
             {esportsStatus === "error" && (
-              <span className="esport-selector-status" role="alert">
-                Não foi possível carregar os jogos.
-              </span>
+              <span className="esport-selector-status" role="alert">Não foi possível carregar os jogos.</span>
             )}
             {esportsStatus === "empty" && (
-              <span className="esport-selector-status" role="status">
-                Nenhum jogo ativo disponível.
-              </span>
+              <span className="esport-selector-status" role="status">Nenhum jogo ativo disponível.</span>
             )}
             {esportsStatus === "ready" && (
-              <EsportSelector
-                esports={esports}
-                selected={selectedEsports}
-                onChange={setSelectedEsports}
-              />
+              <EsportSelector esports={esports} selected={selectedEsports} onChange={setSelectedEsports} />
             )}
             <ThemeToggle theme={theme} onToggle={toggleTheme} />
-            <div className="avatar" aria-label="Perfil de usuário">
-              C
-            </div>
+            <UserMenu route={route} />
             <span className="preview-label">PREVIEW</span>
           </div>
         </header>
         {route === "configuracoes" ? (
           <SettingsPage onVideogamesChange={syncVideogames} />
         ) : route === "partidas" ? (
-          <MatchesPage matches={visibleMatches(matchesPagePreview.matches)} />
+          <MatchesPage selectedEsports={selectedEsports} esportsStatus={esportsStatus} />
         ) : (
         <div className="page-content">
           <section className="welcome-panel">
@@ -423,7 +423,25 @@ function App() {
 
           <section className="content-section">
             <SectionHeading
-              eyebrow="11 — FÓRUM"
+              eyebrow="11 — INFORMAÇÕES DE PARTIDA"
+              title="Cabeçalho de partida"
+              description="Data, campeonato, fase, status e placar do confronto."
+            />
+            <MatchHeader match={matchHeaderPreview} />
+          </section>
+
+          <section className="content-section">
+            <SectionHeading
+              eyebrow="12 — STREAMS"
+              title="Transmissões da partida"
+              description="Escolha uma transmissão. Os canais abaixo são exemplos ilustrativos."
+            />
+            <MatchStreams streams={matchStreamsPreview} />
+          </section>
+
+          <section className="content-section">
+            <SectionHeading
+              eyebrow="13 — FÓRUM"
               title="Thread de fórum"
               description="Usuário, avaliação, texto, ações e data de publicação."
             />

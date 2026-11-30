@@ -47,6 +47,7 @@ function mapGame(game) {
   };
 }
 
+// Converte os dados de uma equipe da PandaScore para o formato interno.
 function mapTeam(team) {
   if (!team || !Number.isInteger(team.id)) {
     return null;
@@ -64,6 +65,7 @@ function mapTeam(team) {
   };
 }
 
+// Converte valores booleanos da API para números SQLite, preservando valores nulos.
 function mapNullableBoolean(value) {
   return value == null ? null : Number(value);
 }

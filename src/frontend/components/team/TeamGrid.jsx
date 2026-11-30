@@ -1,5 +1,10 @@
+// ------------------------------------------------------------------------------------------
+// Apresenta equipes em uma grade e permite consultar os integrantes de cada uma.
+// ------------------------------------------------------------------------------------------
+
 import CountryFlag from "../common/CountryFlag.jsx";
 
+// Exibe equipes em cartões com identidade, bandeira e lista de jogadores.
 function TeamGrid({ teams = [] }) {
   return (
     <ul className="team-grid">

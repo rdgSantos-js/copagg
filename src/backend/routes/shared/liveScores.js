@@ -14,6 +14,7 @@ import { parseLocalDateOptions } from "../../services/shared/catalogQueries.js";
 const STALE_AFTER_MS = 90_000;
 const LIVE_SCORE_DATE_FIELDS = {
   begin_at: "beginAt",
+  effective_begin_at: "beginAt",
   expected_begin_at: "expectedBeginAt",
   end_at: "endAt",
 };
@@ -46,6 +47,9 @@ export function getLiveScoreMatches(query, matches) {
       if (!Number.isFinite(firstDate) || !Number.isFinite(secondDate)) {
         if (!Number.isFinite(firstDate) && !Number.isFinite(secondDate)) {
           return first.matchId - second.matchId;
+        }
+        if (field === "effective_begin_at") {
+          return Number.isFinite(firstDate) ? -1 : 1;
         }
         return (Number.isFinite(firstDate) ? 1 : -1) * multiplier;
       }

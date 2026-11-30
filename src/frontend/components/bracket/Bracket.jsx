@@ -1,5 +1,10 @@
+// ------------------------------------------------------------------------------------------
+// Organiza as rodadas de uma chave eliminatória com lados upper, lower e grande final.
+// ------------------------------------------------------------------------------------------
+
 import BracketMatch from "./BracketMatch.jsx";
 
+// Renderiza as partidas por rodada e calcula a apresentação de suas conexões.
 function BracketRounds({ rounds }) {
   return (
     <div className="bracket-rounds">
@@ -35,6 +40,7 @@ function BracketRounds({ rounds }) {
   );
 }
 
+// Monta os lados upper e lower e, quando informado, o confronto da grande final.
 function Bracket({ upper = [], lower = [], grandFinal, label = "Chaveamento do campeonato" }) {
   return (
     <section className="bracket" aria-label={label}>

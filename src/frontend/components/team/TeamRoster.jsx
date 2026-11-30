@@ -1,6 +1,11 @@
+// ------------------------------------------------------------------------------------------
+// Organiza jogadores e membros da comissão técnica em grupos de elenco.
+// ------------------------------------------------------------------------------------------
+
 import { useId } from "react";
 import CountryFlag from "../common/CountryFlag.jsx";
 
+// Renderiza um grupo de integrantes com seus dados de identidade e função.
 function RosterGroup({ title, members }) {
   const headingId = useId();
 
@@ -34,6 +39,7 @@ function RosterGroup({ title, members }) {
   );
 }
 
+// Separa jogadores e comissão técnica e trata elencos ainda indisponíveis.
 function TeamRoster({ players = [], staff = [] }) {
   if (players.length === 0 && staff.length === 0) {
     return <p className="roster-empty">Elenco ainda não disponível.</p>;

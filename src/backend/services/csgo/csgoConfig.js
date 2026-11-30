@@ -1,3 +1,7 @@
+// ------------------------------------------------------------------------------------------
+// Reúne a identificação de Counter-Strike e os endpoints usados para sincronizar seus dados.
+// ------------------------------------------------------------------------------------------
+
 import { PANDASCORE_ENDPOINTS } from "../../integrations/pandascore/endpoints.js";
 
 export const CSGO_VIDEOGAME = { name: "Counter-Strike", slug: "cs-go" };

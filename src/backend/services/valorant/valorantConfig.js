@@ -1,3 +1,7 @@
+// ------------------------------------------------------------------------------------------
+// Reúne a identificação de Valorant e os endpoints usados para sincronizar seus dados.
+// ------------------------------------------------------------------------------------------
+
 import { PANDASCORE_ENDPOINTS } from "../../integrations/pandascore/endpoints.js";
 
 export const VALORANT_VIDEOGAME = { name: "Valorant", slug: "valorant" };

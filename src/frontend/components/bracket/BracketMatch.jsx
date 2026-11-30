@@ -1,3 +1,8 @@
+// ------------------------------------------------------------------------------------------
+// Apresenta uma partida da chave com equipes, placares e destaque para a equipe vencedora.
+// ------------------------------------------------------------------------------------------
+
+// Exibe os dados de uma equipe da chave ou um espaço ainda não definido.
 function BracketTeam({ team }) {
   if (!team) {
     return (
@@ -19,6 +24,7 @@ function BracketTeam({ team }) {
   );
 }
 
+// Renderiza o confronto e aplica o estado visual de partida ao vivo, se houver.
 function BracketMatch({ match }) {
   const [first, second] = match.teams;
 

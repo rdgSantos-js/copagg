@@ -72,6 +72,11 @@ const MATCH_DATE_COLUMNS = {
   end_at: "m.end_at",
 };
 
+const MATCH_SORT_COLUMNS = {
+  ...MATCH_DATE_COLUMNS,
+  effective_begin_at: "COALESCE(m.begin_at, m.expected_begin_at)",
+};
+
 const GAME_DATE_COLUMNS = {
   begin_at: "g.begin_at",
   end_at: "g.end_at",
@@ -195,6 +200,7 @@ const GAME_SELECT = `
   LEFT JOIN teams t ON t.id = gt.team_id
 `;
 
+// Converte colunas relacionais em objetos de entidade adequados para a API local.
 function mapEntityRow(type, row) {
   if (type === "tournaments") {
     return {
@@ -293,7 +299,8 @@ export function parseLocalDateOptions(query, resource) {
       return { error: "sort must name one supported date-time field." };
     }
     const match = /^(-?)([a-z_]+)$/.exec(query.sort);
-    if (!match || !Object.hasOwn(dateColumns, match[2])) {
+    const sortColumns = resource === "matches" ? MATCH_SORT_COLUMNS : dateColumns;
+    if (!match || !Object.hasOwn(sortColumns, match[2])) {
       return { error: "sort must name one supported date-time field." };
     }
     sort = {
@@ -305,6 +312,7 @@ export function parseLocalDateOptions(query, resource) {
   return { dateRanges, sort };
 }
 
+// Confere formato, validade do calendário e parseabilidade de um timestamp ISO 8601.
 function isIsoTimestamp(value) {
   if (
     typeof value !== "string" ||
@@ -325,6 +333,7 @@ function isIsoTimestamp(value) {
   );
 }
 
+// Acrescenta filtros de intervalo usando colunas permitidas e parâmetros SQL.
 function appendDateConditions(conditions, values, dateRanges, columns) {
   for (const [field, { from, to }] of Object.entries(dateRanges)) {
     const column = columns[field];
@@ -603,6 +612,7 @@ function groupMatchRows(rows) {
   return [...matches.values()];
 }
 
+// Busca os streams das partidas em lote e os anexa aos objetos correspondentes.
 function attachMatchStreams(matches, db) {
   if (matches.length === 0) {
     return matches;
@@ -639,10 +649,12 @@ function attachMatchStreams(matches, db) {
   return matches;
 }
 
+// Agrupa linhas relacionais de partidas e inclui suas transmissões.
 function mapMatchRows(rows, db) {
   return attachMatchStreams(groupMatchRows(rows), db);
 }
 
+// Carrega os detalhes completos das partidas mantendo a ordem dos IDs selecionados.
 function getMatchesByIds(idRows, db, orderBy) {
   if (idRows.length === 0) {
     return [];
@@ -722,8 +734,9 @@ export function listMatchesFromDb(
   appendDateConditions(conditions, values, dateRanges, MATCH_DATE_COLUMNS);
 
   const where = conditions.length ? `WHERE ${conditions.join(" AND ")}` : "";
+  const sortColumn = sort ? MATCH_SORT_COLUMNS[sort.field] : null;
   const orderBy = sort
-    ? `julianday(${MATCH_DATE_COLUMNS[sort.field]}) ${sort.direction}, m.id`
+    ? `${sort.field === "effective_begin_at" ? `julianday(${sortColumn}) IS NULL, ` : ""}julianday(${sortColumn}) ${sort.direction}, m.id`
     : "m.begin_at DESC, m.id";
   const idRows = db
     .prepare(
@@ -759,6 +772,7 @@ export function getMatch(id, db = getDatabase()) {
   return attachMatchStreams(groupMatchRows(rows), db)[0];
 }
 
+// Agrupa linhas de mapas e equipes em objetos de jogo com seus resultados.
 function groupGameRows(rows) {
   const grouped = new Map();
 

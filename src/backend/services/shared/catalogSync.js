@@ -16,6 +16,8 @@ import { createCatalogUpserts } from "./catalogUpserts.js";
 import { recordPandaScoreError } from "../../integrations/pandascore/errorLog.js";
 
 const PAGE_SIZE = 100;
+
+// Persiste primeiro o videogame associado à liga e então grava a liga com sua chave local.
 function persistLeague(league, upserts) {
   upserts.videogame.run({
     ...league.videogame,

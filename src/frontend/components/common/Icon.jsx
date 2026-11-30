@@ -1,4 +1,17 @@
+// ------------------------------------------------------------------------------------------
+// Renderiza os ícones vetoriais da interface a partir do nome solicitado.
+// ------------------------------------------------------------------------------------------
+
+// Seleciona o desenho vetorial correspondente ao nome de ícone recebido.
 function Icon({ name }) {
+  if (name === "user") {
+    return (
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <circle cx="12" cy="8" r="4" />
+        <path d="M4 21a8 8 0 0 1 16 0" />
+      </svg>
+    );
+  }
   if (name === "settings") {
     return (
       <svg viewBox="0 0 24 24" aria-hidden="true">

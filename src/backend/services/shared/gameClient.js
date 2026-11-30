@@ -1,3 +1,8 @@
+// ------------------------------------------------------------------------------------------
+// Adapta as respostas da PandaScore para associar registros ao videogame e à liga corretos.
+// ------------------------------------------------------------------------------------------
+
+// Garante que o videogame retornado corresponda ao jogo configurado para esta integração.
 function normalizeVideogame(game, videogame) {
   if (game?.slug && game.slug !== videogame.slug) {
     throw new TypeError(`PandaScore returned a videogame other than ${videogame.name}.`);
@@ -5,6 +10,7 @@ function normalizeVideogame(game, videogame) {
   return { ...game, name: game?.name ?? videogame.name, slug: videogame.slug };
 }
 
+// Normaliza o ID e os dados de videogame de uma liga quando estão disponíveis.
 function normalizeLeague(league, id, videogame) {
   const leagueId = league?.id ?? id;
   if (!Number.isInteger(leagueId)) return league;
@@ -15,6 +21,7 @@ function normalizeLeague(league, id, videogame) {
   };
 }
 
+// Prepara cada registro da API com liga e videogame normalizados antes do mapeamento.
 function prepareRecord(record, endpoint, videogame, leagueEndpoint) {
   if (!record || typeof record !== "object" || Array.isArray(record)) {
     throw new TypeError(`PandaScore returned an invalid ${videogame.name} record.`);
@@ -36,6 +43,7 @@ function prepareRecord(record, endpoint, videogame, leagueEndpoint) {
   };
 }
 
+// Adapta um cliente HTTP para normalizar os registros recebidos da PandaScore.
 export function createGameClient(client, videogame, leagueEndpoint) {
   if (!client || typeof client.get !== "function") {
     throw new TypeError("A PandaScore-compatible HTTP client is required.");

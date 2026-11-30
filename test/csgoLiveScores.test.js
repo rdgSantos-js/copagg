@@ -22,8 +22,25 @@ import {
   recordPandaScoreError,
 } from "../src/backend/integrations/pandascore/errorLog.js";
 import { syncCsgoLiveScores } from "../src/backend/services/csgo/csgoSync.js";
+import { getLiveScoreMatches } from "../src/backend/routes/shared/liveScores.js";
 
 const mapCsgoMatch = (match) => mapMatch(match, CSGO_VIDEOGAME);
+
+test("sorts live scores by available start date and puts missing dates last", () => {
+  const matches = [
+    { matchId: 1, beginAt: null },
+    { matchId: 2, beginAt: "2026-01-02T12:00:00Z" },
+    { matchId: 3, beginAt: "2026-01-01T12:00:00Z" },
+  ];
+  assert.deepEqual(
+    getLiveScoreMatches({ sort: "effective_begin_at" }, matches).matches.map(({ matchId }) => matchId),
+    [3, 2, 1],
+  );
+  assert.deepEqual(
+    getLiveScoreMatches({ sort: "-effective_begin_at" }, matches).matches.map(({ matchId }) => matchId),
+    [2, 3, 1],
+  );
+});
 
 // Representa uma partida ao vivo com placares conhecidos para os testes.
 const sampleMatch = {

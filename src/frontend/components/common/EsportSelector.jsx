@@ -1,3 +1,8 @@
+// ------------------------------------------------------------------------------------------
+// Permite selecionar os esports ativos que serão considerados nas listas de partidas.
+// ------------------------------------------------------------------------------------------
+
+// Renderiza o menu de seleção de jogos e sincroniza as escolhas com o componente pai.
 function EsportSelector({ esports, selected, onChange }) {
   const allSelected = esports.every((esport) => selected.includes(esport.id));
   const label = allSelected
@@ -8,6 +13,7 @@ function EsportSelector({ esports, selected, onChange }) {
         ? esports.find((esport) => esport.id === selected[0])?.label
         : `${selected.length} jogos`;
 
+  // Alterna a presença de um jogo na seleção atual.
   function toggleEsport(id) {
     onChange(selected.includes(id) ? selected.filter((item) => item !== id) : [...selected, id]);
   }
