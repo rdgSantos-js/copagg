@@ -1265,6 +1265,16 @@ summary:focus-visible {
   gap: 1px;
 }
 
+.match-column > .match-card,
+.horizontal-match-list > .match-card {
+  transition: border-color 180ms ease, background-color 180ms ease, opacity 180ms ease;
+}
+
+.match-column > .match-card:hover,
+.horizontal-match-list > .match-card:hover {
+  opacity: 0.8;
+}
+
 .matches-empty {
   margin: 0;
   color: var(--color-text-muted);
