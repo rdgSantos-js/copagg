@@ -11,6 +11,18 @@ export default defineConfig(({ mode }) => {
   return {
     server: {
       proxy: {
+        "/api/team-logos": {
+          target: `http://127.0.0.1:${backendPort}`,
+          changeOrigin: true,
+        },
+        "/api/country-flags": {
+          target: `http://127.0.0.1:${backendPort}`,
+          changeOrigin: true,
+        },
+        "/api/match-syncs": {
+          target: `http://127.0.0.1:${backendPort}`,
+          changeOrigin: true,
+        },
         "^/api/(csgo|valorant)(/|$)": {
           target: `http://127.0.0.1:${backendPort}`,
           changeOrigin: true,

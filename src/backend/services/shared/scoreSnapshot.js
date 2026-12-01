@@ -5,12 +5,14 @@
 import { getRunningMatches } from "./catalogQueries.js";
 
 // Lê partidas em andamento e seus metadados para montar um snapshot coerente de placares.
-export function readScoreSnapshot(db, syncKey) {
-  const metadata = db.prepare(
-    "SELECT last_success_at FROM sync_metadata WHERE sync_key = ?",
-  ).get(syncKey);
-  return {
-    matches: getRunningMatches(db),
-    updatedAt: metadata?.last_success_at ?? null,
-  };
+export function readScoreSnapshot(db, syncKey, videogameSlug) {
+  return db.transaction(() => {
+    const metadata = db.prepare(
+      "SELECT last_success_at FROM sync_metadata WHERE sync_key = ?",
+    ).get(syncKey);
+    return {
+      matches: getRunningMatches(db, videogameSlug),
+      updatedAt: metadata?.last_success_at ?? null,
+    };
+  })();
 }

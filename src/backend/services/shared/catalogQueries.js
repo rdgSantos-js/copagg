@@ -7,6 +7,13 @@
 
 import { getDatabase } from "../../db/database.js";
 
+function teamLogoSql(alias, variant) {
+  const column = variant === "normal" ? "image_url" : "dark_mode_image_url";
+  return `CASE WHEN NULLIF(TRIM(${alias}.${column}), '') IS NOT NULL
+    OR EXISTS (SELECT 1 FROM team_logos logo WHERE logo.team_id = ${alias}.id AND logo.variant = '${variant}')
+    THEN '/api/team-logos/' || ${alias}.id || '/${variant}' ELSE NULL END`;
+}
+
 const ENTITY_QUERIES = {
   leagues: {
     from:
@@ -16,6 +23,7 @@ const ENTITY_QUERIES = {
     orderBy: "l.name, l.id",
     search: "(l.name LIKE ? OR l.slug LIKE ?)",
     idColumn: "l.id",
+    videogameCondition: "l.videogame_id = (SELECT id FROM videogames WHERE slug = ?)",
     upcomingColumn: null,
     parentColumn: null,
   },
@@ -26,28 +34,37 @@ const ENTITY_QUERIES = {
     orderBy: "s.begin_at DESC, s.id",
     search: "(s.name LIKE ? OR s.slug LIKE ?)",
     idColumn: "s.id",
+    videogameCondition: "l.videogame_id = (SELECT id FROM videogames WHERE slug = ?)",
     upcomingColumn: null,
     parentColumn: "s.league_id",
   },
   tournaments: {
     from:
-      "tournaments t LEFT JOIN series s ON s.id = t.series_id",
+      "tournaments t LEFT JOIN series s ON s.id = t.series_id LEFT JOIN leagues l ON l.id = COALESCE(t.league_id, s.league_id)",
     select:
       "t.id, t.series_id AS seriesId, t.league_id AS leagueId, t.name, t.slug, t.tier, t.begin_at AS beginAt, t.end_at AS endAt, t.type, t.country, t.detailed_stats AS detailedStats, t.winner_id AS winnerId, t.winner_type AS winnerType, t.region, t.modified_at AS modifiedAt, t.prizepool, t.has_bracket AS hasBracket, t.live_supported AS liveSupported, s.name AS seriesName",
     orderBy: "t.begin_at, t.id",
     search: "(t.name LIKE ? OR t.slug LIKE ?)",
     idColumn: "t.id",
+    videogameCondition: "l.videogame_id = (SELECT id FROM videogames WHERE slug = ?)",
     upcomingColumn: "t.begin_at",
     parentColumn: "t.series_id",
   },
   teams: {
     from: "teams t",
     select:
-      "t.id, t.acronym, t.dark_mode_image_url AS darkModeImageUrl, t.image_url AS imageUrl, t.location, t.modified_at AS modifiedAt, t.name, t.slug",
+      `t.id, t.acronym, ${teamLogoSql("t", "dark")} AS darkModeImageUrl, ${teamLogoSql("t", "normal")} AS imageUrl, t.location, t.modified_at AS modifiedAt, t.name, t.slug`,
     orderBy: "t.name, t.id",
     search: "(t.name LIKE ? OR t.slug LIKE ? OR t.acronym LIKE ?)",
     idColumn: "t.id",
     slugColumn: "t.slug",
+    videogameCondition: `EXISTS (
+      SELECT 1
+      FROM match_teams mt
+      JOIN matches m ON m.id = mt.match_id
+      WHERE mt.team_id = t.id
+        AND m.videogame_id = (SELECT id FROM videogames WHERE slug = ?)
+    )`,
     upcomingColumn: null,
     parentColumn: null,
   },
@@ -126,8 +143,8 @@ const MATCH_SELECT = `
     winner_team.name AS winnerTeamName,
     winner_team.slug AS winnerTeamSlug,
     winner_team.acronym AS winnerTeamAcronym,
-    winner_team.image_url AS winnerTeamImageUrl,
-    winner_team.dark_mode_image_url AS winnerTeamDarkModeImageUrl,
+    ${teamLogoSql("winner_team", "normal")} AS winnerTeamImageUrl,
+    ${teamLogoSql("winner_team", "dark")} AS winnerTeamDarkModeImageUrl,
     winner_team.location AS winnerTeamLocation,
     winner_team.modified_at AS winnerTeamModifiedAt,
     t.name AS tournamentName,
@@ -165,8 +182,8 @@ const MATCH_SELECT = `
     team.name AS teamName,
     team.slug AS teamSlug,
     team.acronym AS teamAcronym,
-    team.image_url AS teamImageUrl,
-    team.dark_mode_image_url AS teamDarkModeImageUrl,
+    ${teamLogoSql("team", "normal")} AS teamImageUrl,
+    ${teamLogoSql("team", "dark")} AS teamDarkModeImageUrl,
     team.location AS teamLocation,
     team.modified_at AS teamModifiedAt,
     mt.opponent_type AS opponentType,
@@ -356,6 +373,7 @@ export function listEntities(
     parentId,
     dateRanges = {},
     sort,
+    videogameSlug,
   },
   db = getDatabase(),
 ) {
@@ -385,6 +403,10 @@ export function listEntities(
     }
     conditions.push(`${config.parentColumn} = ?`);
     values.push(parentId);
+  }
+  if (videogameSlug) {
+    conditions.push(config.videogameCondition);
+    values.push(videogameSlug);
   }
   appendDateConditions(
     conditions,
@@ -422,7 +444,7 @@ export function listEntities(
 }
 
 // Busca uma entidade pelo ID local e inclui seu pai direto quando disponível.
-export function getEntity(type, id, db = getDatabase()) {
+export function getEntity(type, id, db = getDatabase(), videogameSlug) {
   const config = ENTITY_QUERIES[type];
   if (!config) {
     throw new TypeError("Unsupported catalog entity.");
@@ -432,11 +454,12 @@ export function getEntity(type, id, db = getDatabase()) {
     type === "teams" && typeof id === "string" && config.slugColumn
       ? config.slugColumn
       : config.idColumn;
+  const gameCondition = videogameSlug ? `AND ${config.videogameCondition}` : "";
   const row = db.prepare(
     `SELECT ${config.select}
      FROM ${config.from}
-     WHERE ${lookupColumn} = ?`,
-  ).get(id);
+     WHERE ${lookupColumn} = ? ${gameCondition}`,
+  ).get(...(videogameSlug ? [id, videogameSlug] : [id]));
   return row ? mapEntityRow(type, row) : row;
 }
 
@@ -673,14 +696,18 @@ function getMatchesByIds(idRows, db, orderBy) {
 }
 
 // Reconstrói todas as partidas em andamento sem limitar a paginação da API.
-export function getRunningMatches(db = getDatabase()) {
+export function getRunningMatches(db = getDatabase(), videogameSlug) {
+  const gameCondition = videogameSlug
+    ? "AND m.videogame_id = (SELECT id FROM videogames WHERE slug = ?)"
+    : "";
   const rows = db
     .prepare(`
       ${MATCH_SELECT}
       WHERE m.is_running = 1
+      ${gameCondition}
       ORDER BY m.begin_at, m.id, team.id
     `)
-    .all();
+    .all(...(videogameSlug ? [videogameSlug] : []));
 
   return mapMatchRows(rows, db);
 }
@@ -696,14 +723,13 @@ export function listMatchesFromDb(
     parentId,
     dateRanges = {},
     sort,
+    videogameSlug,
     now = new Date(),
   },
   db = getDatabase(),
 ) {
   const conditions = [];
   const values = [];
-  const cutoff = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000)
-    .toISOString();
   const nowIso = now.toISOString();
 
   if (state === "running") {
@@ -714,9 +740,13 @@ export function listMatchesFromDb(
     values.push(nowIso);
   } else if (state === "past") {
     conditions.push("m.status IN ('finished', 'canceled')");
-    conditions.push("COALESCE(m.end_at, m.begin_at) >= ?");
-    conditions.push("COALESCE(m.end_at, m.begin_at) <= ?");
-    values.push(cutoff, nowIso);
+    conditions.push("(COALESCE(m.end_at, m.begin_at) IS NULL OR COALESCE(m.end_at, m.begin_at) <= ?)");
+    values.push(nowIso);
+  }
+
+  if (videogameSlug) {
+    conditions.push("m.videogame_id = (SELECT id FROM videogames WHERE slug = ?)");
+    values.push(videogameSlug);
   }
 
   if (parentType && Number.isInteger(parentId)) {
@@ -764,12 +794,73 @@ export function listMatchesFromDb(
 }
 
 // Busca uma partida local pelo ID ou slug sem chamar a PandaScore.
-export function getMatch(id, db = getDatabase()) {
+export function getMatch(id, db = getDatabase(), videogameSlug) {
   const lookupColumn = typeof id === "string" ? "m.slug" : "m.id";
+  const gameCondition = videogameSlug
+    ? "AND m.videogame_id = (SELECT id FROM videogames WHERE slug = ?)"
+    : "";
   const rows = db
-    .prepare(`${MATCH_SELECT} WHERE ${lookupColumn} = ? ORDER BY team.id`)
-    .all(id);
+    .prepare(`${MATCH_SELECT} WHERE ${lookupColumn} = ? ${gameCondition} ORDER BY team.id`)
+    .all(...(videogameSlug ? [id, videogameSlug] : [id]));
   return attachMatchStreams(groupMatchRows(rows), db)[0];
+}
+
+function historyCutoff(match, now) {
+  const matchDate = Date.parse(match.beginAt ?? match.expectedBeginAt ?? "");
+  return new Date(Number.isFinite(matchDate) ? Math.min(matchDate, now.getTime()) : now.getTime()).toISOString();
+}
+
+// Consulta confrontos anteriores completos entre as equipes da partida no catálogo local.
+export function getHeadToHead(match, db = getDatabase(), now = new Date()) {
+  if (match.teams.length !== 2) return [];
+
+  const [teamA, teamB] = match.teams;
+  const cutoff = historyCutoff(match, now);
+  return db.prepare(`
+    SELECT m.id AS matchId, COALESCE(m.begin_at, m.expected_begin_at) AS beginAt,
+           l.name AS leagueName, s.full_name AS seriesFullName,
+           s.name AS seriesName, t.name AS tournamentName,
+           a.score AS scoreA, b.score AS scoreB
+    FROM matches m
+    ${MATCH_COMPETITION_JOINS}
+    JOIN match_teams a ON a.match_id = m.id AND a.team_id = ?
+    JOIN match_teams b ON b.match_id = m.id AND b.team_id = ?
+    WHERE m.id <> ? AND m.videogame_id = (SELECT videogame_id FROM matches WHERE id = ?)
+      AND m.status = 'finished'
+      AND typeof(a.score) = 'integer' AND a.score >= 0
+      AND typeof(b.score) = 'integer' AND b.score >= 0
+      AND (SELECT COUNT(*) FROM match_teams mt WHERE mt.match_id = m.id) = 2
+      AND julianday(COALESCE(m.begin_at, m.expected_begin_at)) < julianday(?)
+    ORDER BY julianday(COALESCE(m.begin_at, m.expected_begin_at)) DESC, m.id DESC
+  `).all(teamA.id, teamB.id, match.matchId, match.matchId, cutoff);
+}
+
+// Busca até dez resultados anteriores disponíveis para cada equipe, mais recentes primeiro.
+export function getMatchRetrospective(match, db = getDatabase(), now = new Date()) {
+  const cutoff = historyCutoff(match, now);
+  const query = db.prepare(`
+    SELECT m.id AS matchId, opponent.name AS opponentName,
+           l.name AS leagueName, s.full_name AS seriesFullName,
+           s.name AS seriesName, t.name AS tournamentName,
+           own.score AS teamScore, other.score AS opponentScore
+    FROM matches m
+    ${MATCH_COMPETITION_JOINS}
+    JOIN match_teams own ON own.match_id = m.id AND own.team_id = ?
+    JOIN match_teams other ON other.match_id = m.id AND other.team_id <> own.team_id
+    JOIN teams opponent ON opponent.id = other.team_id
+    WHERE m.id <> ? AND m.videogame_id = (SELECT videogame_id FROM matches WHERE id = ?)
+      AND m.status = 'finished'
+      AND typeof(own.score) = 'integer' AND own.score >= 0
+      AND typeof(other.score) = 'integer' AND other.score >= 0
+      AND (SELECT COUNT(*) FROM match_teams mt WHERE mt.match_id = m.id) = 2
+      AND julianday(COALESCE(m.begin_at, m.expected_begin_at)) < julianday(?)
+    ORDER BY julianday(COALESCE(m.begin_at, m.expected_begin_at)) DESC, m.id DESC
+    LIMIT 10
+  `);
+  return match.teams.map((team) => ({
+    teamId: team.id,
+    matches: query.all(team.id, match.matchId, match.matchId, cutoff),
+  }));
 }
 
 // Agrupa linhas de mapas e equipes em objetos de jogo com seus resultados.
@@ -851,13 +942,22 @@ export function listGames(
 }
 
 // Busca um jogo/mapa local, sem fazer uma chamada direta ao endpoint Historical.
-export function getGame(id, db = getDatabase()) {
+export function getGame(id, db = getDatabase(), videogameSlug) {
+  const gameCondition = videogameSlug
+    ? `AND EXISTS (
+        SELECT 1
+        FROM matches m
+        WHERE m.id = g.match_id
+          AND m.videogame_id = (SELECT id FROM videogames WHERE slug = ?)
+      )`
+    : "";
   const rows = db
     .prepare(
       `${GAME_SELECT}
        WHERE g.id = ?
+       ${gameCondition}
        ORDER BY gt.team_id`,
     )
-    .all(id);
+    .all(...(videogameSlug ? [id, videogameSlug] : [id]));
   return groupGameRows(rows)[0];
 }

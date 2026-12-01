@@ -19,6 +19,86 @@ import { createCsgoCatalogRouter } from "../src/backend/routes/csgo/csgoCatalog.
 import { syncCsgoCatalog, syncCsgoMatches } from "../src/backend/services/csgo/csgoSync.js";
 import { listMatchesFromDb, parseLocalDateOptions } from "../src/backend/services/shared/catalogQueries.js";
 
+test("head-to-head route returns earlier completed local matches for both teams and the same game", async (t) => {
+  const db = createDatabase(":memory:");
+  const app = express();
+  app.use("/api/csgo", createCsgoCatalogRouter({ db }));
+  const server = app.listen(0);
+  await once(server, "listening");
+  t.after(async () => {
+    server.close();
+    await once(server, "close");
+    db.close();
+  });
+
+  db.exec("INSERT INTO teams (id, name) VALUES (10, 'A'), (20, 'B'), (30, 'C')");
+  db.exec("INSERT INTO videogames (id, name, slug) VALUES (99, 'Other', 'other')");
+  const gameId = db.prepare("SELECT id FROM videogames WHERE slug = 'cs-go'").get().id;
+  const addMatch = db.prepare(`
+    INSERT INTO matches (id, videogame_id, status, begin_at, fetched_at)
+    VALUES (?, ?, ?, ?, ?)
+  `);
+  const addTeam = db.prepare("INSERT INTO match_teams (match_id, team_id, score) VALUES (?, ?, ?)");
+  const date = (days) => new Date(Date.now() - days * 86400000).toISOString();
+  for (const [id, game, status, days, scores, secondTeam] of [
+    [100, gameId, "finished", 2, [2, 0], 20],
+    [101, gameId, "finished", 4, [0, 2], 20],
+    [102, gameId, "finished", 3, [1, 1], 20],
+    [103, gameId, "finished", 1, [2, 0], 20],
+    [104, gameId, "canceled", 5, [2, 0], 20],
+    [105, gameId, "finished", 5, [null, 1], 20],
+    [106, 99, "finished", 5, [2, 0], 20],
+    [107, gameId, "finished", 5, [2, 0], 30],
+  ]) {
+    addMatch.run(id, game, status, date(days), date(days));
+    addTeam.run(id, 20 === secondTeam ? 20 : 30, scores[1]);
+    addTeam.run(id, 10, scores[0]);
+  }
+  const baseUrl = `http://127.0.0.1:${server.address().port}/api/csgo`;
+  const response = await fetch(`${baseUrl}/matches/100/head-to-head`);
+  assert.equal(response.status, 200);
+  const { data } = await response.json();
+  assert.deepEqual(data.map(({ matchId, scoreA, scoreB }) => ({ matchId, scoreA, scoreB })), [
+    { matchId: 102, scoreA: 1, scoreB: 1 },
+    { matchId: 101, scoreA: 0, scoreB: 2 },
+  ]);
+  assert.equal((await fetch(`${baseUrl}/matches/999/head-to-head`)).status, 404);
+  assert.equal((await fetch(`${baseUrl}/matches/invalid/head-to-head`)).status, 400);
+
+  for (let id = 108; id <= 116; id += 1) {
+    addMatch.run(id, gameId, "finished", date(id - 102), date(id - 102));
+    addTeam.run(id, 10, 0);
+    addTeam.run(id, 30, 2);
+  }
+  const retrospective = await fetch(`${baseUrl}/matches/100/retrospective`);
+  assert.equal(retrospective.status, 200);
+  const result = await retrospective.json();
+  assert.deepEqual(result.data.map(({ teamId, matches }) => ({
+    teamId,
+    matches: matches.map(({ matchId, opponentName, teamScore, opponentScore }) =>
+      ({ matchId, opponentName, teamScore, opponentScore })),
+  })), [
+    { teamId: 10, matches: [
+      { matchId: 102, opponentName: "B", teamScore: 1, opponentScore: 1 },
+      { matchId: 101, opponentName: "B", teamScore: 0, opponentScore: 2 },
+      { matchId: 107, opponentName: "C", teamScore: 2, opponentScore: 0 },
+      { matchId: 108, opponentName: "C", teamScore: 0, opponentScore: 2 },
+      { matchId: 109, opponentName: "C", teamScore: 0, opponentScore: 2 },
+      { matchId: 110, opponentName: "C", teamScore: 0, opponentScore: 2 },
+      { matchId: 111, opponentName: "C", teamScore: 0, opponentScore: 2 },
+      { matchId: 112, opponentName: "C", teamScore: 0, opponentScore: 2 },
+      { matchId: 113, opponentName: "C", teamScore: 0, opponentScore: 2 },
+      { matchId: 114, opponentName: "C", teamScore: 0, opponentScore: 2 },
+    ] },
+    { teamId: 20, matches: [
+      { matchId: 102, opponentName: "A", teamScore: 1, opponentScore: 1 },
+      { matchId: 101, opponentName: "A", teamScore: 2, opponentScore: 0 },
+    ] },
+  ]);
+  assert.equal((await fetch(`${baseUrl}/matches/999/retrospective`)).status, 404);
+  assert.equal((await fetch(`${baseUrl}/matches/invalid/retrospective`)).status, 400);
+});
+
 test("sorts matches by their available start date before pagination", (t) => {
   const db = createDatabase(":memory:");
   t.after(() => db.close());
@@ -702,8 +782,8 @@ test("serves catalog routes from SQLite and validates local pagination", async (
     {
       id: 1,
       acronym: "TA",
-      darkModeImageUrl: "https://cdn.example/team-a-dark.png",
-      imageUrl: "https://cdn.example/team-a.png",
+      darkModeImageUrl: "/api/team-logos/1/dark",
+      imageUrl: "/api/team-logos/1/normal",
       location: "US",
       modifiedAt: "2026-11-20T12:00:00Z",
       name: "Team A",
@@ -820,6 +900,9 @@ test("serves catalog routes from SQLite and validates local pagination", async (
   assert.equal(matchBySlugBody.videogame.id, 3);
   assert.equal(matchBySlugBody.videogameVersion.current, true);
   assert.equal(matchBySlugBody.winner.name, "Team A");
+  assert.equal(matchBySlugBody.winner.imageUrl, "/api/team-logos/1/normal");
+  assert.equal(matchBySlugBody.teams[0].darkModeImageUrl, "/api/team-logos/1/dark");
+  assert.equal(matchBySlugBody.opponents[0].opponent.imageUrl, "/api/team-logos/1/normal");
   assert.deepEqual(matchBySlugBody.streamsList, [
     {
       embedUrl: "https://player.example/embed",

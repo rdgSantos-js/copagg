@@ -1,7 +1,6 @@
 // ------------------------------------------------------------------------------------------
-// Consulta todas as páginas de partidas da PandaScore, converte os resultados e persiste em uma
-// única transação SQLite. Só atualiza o cache após o commit; se a chamada ou validação
-// falhar, mantém os dados anteriores intactos.
+// Sincroniza partidas PandaScore: o agendamento persiste todos os resultados em uma
+// transação; a importação manual do histórico persiste cada página separadamente.
 // ------------------------------------------------------------------------------------------
 
 
@@ -12,14 +11,22 @@ import { mapMatch } from "./scoreMapper.js";
 import { createCatalogUpserts } from "./catalogUpserts.js";
 import { recordPandaScoreError } from "../../integrations/pandascore/errorLog.js";
 
-const PAGE_SIZE = 100;
+export const PAGE_SIZE = 100;
+export const FULL_HISTORY_SORT = "-begin_at,id";
 const PAST_MATCH_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
-// Busca partidas de um estado e limita o histórico passado aos últimos 30 dias.
-async function fetchMatches(client, db, now, state, config, videogame) {
+const pastLocks = new WeakMap();
+
+function isOlder(incoming, existing) {
+  return incoming && existing && Date.parse(incoming) < Date.parse(existing);
+}
+// Busca partidas de um estado, aplicando a janela de 30 dias somente no modo agendado.
+async function fetchMatches(client, db, now, state, config, videogame, {
+  fullHistory, recentWindow, matchIds, onPage, signal, startPage = 1,
+} = {}) {
   const matches = [];
-  let page = 1;
+  let page = startPage;
   const pastCutoff =
-    state === "past"
+    state === "past" && !fullHistory && !recentWindow && !matchIds
       ? now().getTime() - PAST_MATCH_RETENTION_MS
       : null;
 
@@ -30,15 +37,24 @@ async function fetchMatches(client, db, now, state, config, videogame) {
         params: {
           page,
           per_page: PAGE_SIZE,
-          ...(state === "past" ? { sort: "-begin_at" } : {}),
+          ...(state === "past" ? { sort: fullHistory || recentWindow || matchIds ? FULL_HISTORY_SORT : "-begin_at" } : {}),
+          ...(matchIds ? { "filter[id]": matchIds.join(",") } : {}),
         },
+        ...(signal ? { signal } : {}),
       });
     } catch (error) {
-      recordPandaScoreError(db, error, {
-        endpoint: config.endpoint,
-        page,
-        now,
-      });
+      if (!signal?.aborted) {
+        recordPandaScoreError(db, error, {
+          endpoint: config.endpoint,
+          page,
+          now,
+        });
+      }
+      throw error;
+    }
+    if (signal?.aborted) {
+      const error = new Error("Synchronization interrupted.");
+      error.name = "AbortError";
       throw error;
     }
 
@@ -59,7 +75,18 @@ async function fetchMatches(client, db, now, state, config, videogame) {
 
     let mappedPage;
     try {
-      mappedPage = response.data.map((match) => mapMatch(match, videogame));
+      mappedPage = response.data.map((match) => {
+        const mapped = mapMatch(match, videogame);
+        if (fullHistory || recentWindow || matchIds) {
+          mapped.hasOpponents = Array.isArray(match.opponents);
+          if (mapped.games) {
+            mapped.games.forEach((game, index) => {
+              game.hasResults = Array.isArray(match.games[index].results);
+            });
+          }
+        }
+        return mapped;
+      });
     } catch (error) {
       recordPandaScoreError(db, error, {
         endpoint: config.endpoint,
@@ -70,7 +97,7 @@ async function fetchMatches(client, db, now, state, config, videogame) {
       throw error;
     }
 
-    const filteredPage =
+    let filteredPage =
       pastCutoff === null
         ? mappedPage
         : mappedPage.filter((match) => {
@@ -78,17 +105,38 @@ async function fetchMatches(client, db, now, state, config, videogame) {
             const timestamp = Date.parse(date ?? "");
             return Number.isFinite(timestamp) && timestamp >= pastCutoff;
           });
-    matches.push(...filteredPage);
+    if (recentWindow) {
+      filteredPage = filteredPage.filter((match, index) => {
+        const timestamp = Date.parse(response.data[index].begin_at ?? "");
+        return Number.isFinite(timestamp) && timestamp >= recentWindow.from && timestamp <= recentWindow.to;
+      });
+    }
+    if (matchIds) {
+      const selectedIds = new Set(matchIds);
+      filteredPage = filteredPage.filter((match) => selectedIds.has(match.matchId));
+    }
+    const link = fullHistory || recentWindow || matchIds ? response.headers?.link : null;
+    const hasNext = typeof link === "string" && /;\s*rel\s*=\s*"?next"?\s*(?:,|$)/i.test(link);
+    const finalPage = typeof link === "string" ? !hasNext : response.data.length < PAGE_SIZE;
+    if (onPage) {
+      onPage(filteredPage, page, finalPage);
+    } else {
+      matches.push(...filteredPage);
+    }
 
     if (
-      state === "past" &&
+      pastCutoff !== null &&
       mappedPage.length > 0 &&
       filteredPage.length === 0
     ) {
       return matches;
     }
+    if (recentWindow && state === "past" && response.data.length > 0) {
+      const lastBegin = Date.parse(response.data[response.data.length - 1].begin_at ?? "");
+      if (Number.isFinite(lastBegin) && lastBegin < recentWindow.from) return matches;
+    }
 
-    if (response.data.length < PAGE_SIZE) {
+    if (finalPage) {
       return matches;
     }
 
@@ -97,7 +145,7 @@ async function fetchMatches(client, db, now, state, config, videogame) {
 }
 
 // Sincroniza um estado de partidas e persiste sua hierarquia em uma transação.
-export async function syncMatches({
+async function executeSyncMatches({
   state = "running",
   client,
   db = getDatabase(),
@@ -105,6 +153,12 @@ export async function syncMatches({
   syncConfig,
   hydrateCache,
   videogame,
+  fullHistory = false,
+  recentWindow,
+  matchIds,
+  onPage,
+  signal,
+  startPage = 1,
 } = {}) {
   if (!client || typeof client.get !== "function") {
     throw new TypeError("A PandaScore-compatible HTTP client is required.");
@@ -116,13 +170,32 @@ export async function syncMatches({
   if (typeof hydrateCache !== "function") {
     throw new TypeError("A score snapshot function is required.");
   }
+  if (typeof videogame?.slug !== "string" || !videogame.slug) {
+    throw new TypeError("A videogame is required to synchronize matches.");
+  }
+  if (fullHistory && state !== "past") {
+    throw new TypeError("Full history is only available for past matches.");
+  }
+  if (recentWindow && (!Number.isFinite(recentWindow.from) || !Number.isFinite(recentWindow.to) ||
+      recentWindow.from > recentWindow.to)) {
+    throw new TypeError("Recent match window must contain valid ordered timestamps.");
+  }
+  if (matchIds && (state !== "past" || !Array.isArray(matchIds) || matchIds.length === 0 ||
+      matchIds.some((id) => !Number.isSafeInteger(id) || id < 1))) {
+    throw new TypeError("Match identifiers must be positive integers for a past match lookup.");
+  }
+  const preservePartial = Boolean(fullHistory || recentWindow || matchIds);
+  if (!Number.isSafeInteger(startPage) || startPage < 1 || (!fullHistory && startPage !== 1)) {
+    throw new TypeError("Start page must be a positive integer for full history.");
+  }
+  const startedAt = now().toISOString();
 
-  const matches = await fetchMatches(client, db, now, state, config, videogame);
-  const fetchedAt = now().toISOString();
-
-  const deactivateMatches = db.prepare(
-    "UPDATE matches SET is_running = 0",
-  );
+  const deactivateMatches = db.prepare(`
+    UPDATE matches
+    SET is_running = 0
+    WHERE videogame_id = (SELECT id FROM videogames WHERE slug = ?)
+      AND fetched_at <= ?
+  `);
   const {
     videogame: upsertVideogame,
     getVideogame,
@@ -138,7 +211,7 @@ export async function syncMatches({
       (@id, @name, @slug, @acronym, @imageUrl, @darkModeImageUrl, @location,
        @modifiedAt)
     ON CONFLICT(id) DO UPDATE SET
-      name = excluded.name,
+      name = CASE WHEN excluded.name = 'Unknown team' THEN teams.name ELSE excluded.name END,
       slug = COALESCE(excluded.slug, teams.slug),
       acronym = COALESCE(excluded.acronym, teams.acronym),
       image_url = COALESCE(excluded.image_url, teams.image_url),
@@ -228,6 +301,8 @@ export async function syncMatches({
   const deleteMatchTeams = db.prepare(
     "DELETE FROM match_teams WHERE match_id = ?",
   );
+  const getMatchTeamIds = db.prepare("SELECT team_id AS id FROM match_teams WHERE match_id = ?");
+  const deleteMatchTeam = db.prepare("DELETE FROM match_teams WHERE match_id = ? AND team_id = ?");
   const upsertMatchTeam = db.prepare(`
     INSERT INTO match_teams (match_id, team_id, opponent_type, score)
     VALUES (@matchId, @teamId, @opponentType, @score)
@@ -245,6 +320,9 @@ export async function syncMatches({
       (@matchId, @position, @embedUrl, @language, @main, @official, @rawUrl)
   `);
   const deleteGames = db.prepare("DELETE FROM games WHERE match_id = ?");
+  const getGameIds = db.prepare("SELECT id FROM games WHERE match_id = ?");
+  const deleteGame = db.prepare("DELETE FROM games WHERE match_id = ? AND id = ?");
+  const deleteGameTeams = db.prepare("DELETE FROM game_teams WHERE game_id = ?");
   const upsertGame = db.prepare(`
     INSERT INTO games
       (id, match_id, position, status, begin_at, end_at, length,
@@ -254,13 +332,13 @@ export async function syncMatches({
        @winnerId, @winnerType)
     ON CONFLICT(id) DO UPDATE SET
       match_id = excluded.match_id,
-      position = excluded.position,
-      status = excluded.status,
-      begin_at = excluded.begin_at,
-      end_at = excluded.end_at,
-      length = excluded.length,
-      winner_id = excluded.winner_id,
-      winner_type = excluded.winner_type
+      position = CASE WHEN @preserveNulls = 1 THEN COALESCE(excluded.position, games.position) ELSE excluded.position END,
+      status = CASE WHEN @preserveNulls = 1 THEN COALESCE(excluded.status, games.status) ELSE excluded.status END,
+      begin_at = CASE WHEN @preserveNulls = 1 THEN COALESCE(excluded.begin_at, games.begin_at) ELSE excluded.begin_at END,
+      end_at = CASE WHEN @preserveNulls = 1 THEN COALESCE(excluded.end_at, games.end_at) ELSE excluded.end_at END,
+      length = CASE WHEN @preserveNulls = 1 THEN COALESCE(excluded.length, games.length) ELSE excluded.length END,
+      winner_id = CASE WHEN @preserveNulls = 1 THEN COALESCE(excluded.winner_id, games.winner_id) ELSE excluded.winner_id END,
+      winner_type = CASE WHEN @preserveNulls = 1 THEN COALESCE(excluded.winner_type, games.winner_type) ELSE excluded.winner_type END
   `);
   const upsertGameTeam = db.prepare(`
     INSERT INTO game_teams (game_id, team_id, score)
@@ -273,25 +351,49 @@ export async function syncMatches({
     ON CONFLICT(sync_key) DO UPDATE SET
       last_success_at = excluded.last_success_at
   `);
+  const getExistingMatch = db.prepare(
+    "SELECT fetched_at AS fetchedAt, modified_at AS modifiedAt FROM matches WHERE id = ?",
+  );
+  const getSeriesVersion = db.prepare("SELECT modified_at AS modifiedAt FROM series WHERE id = ?");
+  const getTournamentVersion = db.prepare("SELECT modified_at AS modifiedAt FROM tournaments WHERE id = ?");
+  const getTeamVersion = db.prepare("SELECT modified_at AS modifiedAt FROM teams WHERE id = ?");
+  const activeManualSync = db.prepare(`
+    SELECT 1 FROM manual_match_syncs s
+    JOIN manual_match_sync_games g ON g.sync_id = s.id
+    WHERE s.status = 'running' AND g.slug = ? AND g.status IN ('pending', 'running')
+  `);
+  if (state === "past" && !preservePartial && activeManualSync.get(videogame.slug)) {
+    throw new Error("Past match synchronization deferred while a manual import is running.");
+  }
 
   // Persiste a hierarquia, participantes, jogos e metadados em uma transação.
-  db.transaction((records) => {
-    if (state === "running") {
-      deactivateMatches.run();
+  const persistMatches = db.transaction((records, fetchedAt, complete, page = null) => {
+    if (state === "past" && !preservePartial && activeManualSync.get(videogame.slug)) {
+      throw new Error("Past match synchronization deferred while a manual import is running.");
+    }
+    if (state === "running" && complete && !preservePartial) {
+      deactivateMatches.run(videogame.slug, startedAt);
     }
 
     for (const match of records) {
-      const videogame = match.videogame?.slug
+      const existing = getExistingMatch.get(match.matchId);
+      if (existing && (
+        existing.fetchedAt > startedAt ||
+        (preservePartial && isOlder(match.modifiedAt, existing.modifiedAt))
+      )) {
+        continue;
+      }
+      const matchVideogame = match.videogame?.slug
         ? match.videogame
-        : match.league?.videogame;
+        : match.league?.videogame ?? videogame;
       let videogameId = null;
-      if (videogame?.slug) {
+      if (matchVideogame?.slug) {
         upsertVideogame.run({
           pandascoreId: match.videogame?.id ?? null,
-          name: videogame.name,
-          slug: videogame.slug,
+          name: matchVideogame.name,
+          slug: matchVideogame.slug,
         });
-        videogameId = getVideogame.get(videogame.slug)?.id ?? null;
+        videogameId = getVideogame.get(matchVideogame.slug)?.id ?? null;
       }
 
       if (match.league) {
@@ -304,22 +406,28 @@ export async function syncMatches({
         });
       }
 
-      if (match.series) {
+      if (match.series && (!preservePartial ||
+          !isOlder(match.series.modifiedAt, getSeriesVersion.get(match.series.id)?.modifiedAt))) {
         upsertSeries.run(match.series);
       }
 
-      if (match.tournament) {
+      if (match.tournament && (!preservePartial ||
+          !isOlder(match.tournament.modifiedAt, getTournamentVersion.get(match.tournament.id)?.modifiedAt))) {
         upsertTournament.run(match.tournament);
       }
 
       for (const team of match.teams) {
-        upsertTeam.run(team);
+        if (!preservePartial || !isOlder(team.modifiedAt, getTeamVersion.get(team.id)?.modifiedAt)) {
+          upsertTeam.run(team);
+        }
       }
       if (
         match.winner &&
         !match.teams.some((team) => team.id === match.winner.id)
       ) {
-        upsertTeam.run(match.winner);
+        if (!preservePartial || !isOlder(match.winner.modifiedAt, getTeamVersion.get(match.winner.id)?.modifiedAt)) {
+          upsertTeam.run(match.winner);
+        }
       }
 
       upsertMatch.run({
@@ -354,7 +462,7 @@ export async function syncMatches({
         winnerId: match.winnerId,
         winnerType: match.winnerType,
         isRunning: state === "running" && match.status === "running" ? 1 : 0,
-        updateRunningStatus: state === "running" ? 1 : 0,
+        updateRunningStatus: state === "running" || ["finished", "canceled"].includes(match.status) ? 1 : 0,
         fetchedAt,
       });
 
@@ -368,24 +476,42 @@ export async function syncMatches({
         }
       }
 
-      deleteMatchTeams.run(match.matchId);
-      for (const team of match.teams) {
-        upsertMatchTeam.run({
-          matchId: match.matchId,
-          teamId: team.id,
-          opponentType: team.type,
-          score: team.score,
-        });
+      if (!preservePartial || match.hasOpponents) {
+        if (preservePartial) {
+          const currentIds = new Set(match.teams.map((team) => team.id));
+          for (const { id } of getMatchTeamIds.all(match.matchId)) {
+            if (!currentIds.has(id)) deleteMatchTeam.run(match.matchId, id);
+          }
+        } else {
+          deleteMatchTeams.run(match.matchId);
+        }
+        for (const team of match.teams) {
+          upsertMatchTeam.run({
+            matchId: match.matchId,
+            teamId: team.id,
+            opponentType: team.type,
+            score: team.score,
+          });
+        }
       }
 
       if (match.games !== null) {
-        deleteGames.run(match.matchId);
+        if (preservePartial) {
+          const currentIds = new Set(match.games.map((game) => game.id));
+          for (const { id } of getGameIds.all(match.matchId)) {
+            if (!currentIds.has(id)) deleteGame.run(match.matchId, id);
+          }
+        } else {
+          deleteGames.run(match.matchId);
+        }
 
         for (const game of match.games) {
           upsertGame.run({
             ...game,
             matchId: match.matchId,
+            preserveNulls: Number(preservePartial),
           });
+          if (preservePartial && game.hasResults) deleteGameTeams.run(game.id);
 
           for (const result of game.results) {
             if (!match.teams.some((team) => team.id === result.teamId)) {
@@ -411,9 +537,67 @@ export async function syncMatches({
       }
     }
 
-    upsertMetadata.run({ syncKey: config.syncKey, fetchedAt });
-  })(matches);
+    if (complete && !recentWindow && !matchIds) upsertMetadata.run({ syncKey: config.syncKey, fetchedAt });
+    if (page !== null && onPage) onPage(records.length, page, complete);
+  });
+
+  if (preservePartial) {
+    await fetchMatches(client, db, now, state, config, videogame, {
+      fullHistory,
+      recentWindow,
+      matchIds,
+      signal,
+      startPage,
+      onPage: (records, page, finalPage) => persistMatches(records, now().toISOString(), finalPage, page),
+    });
+  } else {
+    const matches = await fetchMatches(client, db, now, state, config, videogame, { signal });
+    persistMatches(matches, now().toISOString(), true);
+  }
 
   return hydrateCache(db);
+}
+
+export async function syncMatches(options = {}) {
+  const db = options.db ?? getDatabase();
+  if ((options.state ?? "running") !== "past" || !options.videogame?.slug) {
+    return executeSyncMatches({ ...options, db });
+  }
+
+  let locks = pastLocks.get(db);
+  if (!locks) {
+    locks = new Map();
+    pastLocks.set(db, locks);
+  }
+  const slug = options.videogame.slug;
+  const previous = locks.get(slug);
+  let release;
+  const current = new Promise((resolve) => { release = resolve; });
+  locks.set(slug, current);
+  try {
+    if (previous) await previous;
+    if (options.signal?.aborted) {
+      const error = new Error("Synchronization interrupted.");
+      error.name = "AbortError";
+      throw error;
+    }
+    return await executeSyncMatches({ ...options, db });
+  } finally {
+    release();
+    if (locks.get(slug) === current) locks.delete(slug);
+  }
+}
+
+// Confirma no endpoint de partidas passadas as que desapareceram da lista ao vivo.
+export async function reconcileMissingLiveMatches({ db, videogameSlug, sync }) {
+  const pending = db.prepare(`
+    SELECT m.id FROM matches m
+    JOIN videogames vg ON vg.id = m.videogame_id
+    WHERE vg.slug = ? AND m.status = 'running' AND m.is_running = 0
+    ORDER BY m.id
+  `).all(videogameSlug);
+  for (let index = 0; index < pending.length; index += PAGE_SIZE) {
+    await sync(pending.slice(index, index + PAGE_SIZE).map(({ id }) => id));
+  }
 }
 

@@ -10,6 +10,8 @@ import { getDatabase } from "../../db/database.js";
 import {
   getEntity as getCatalogEntity,
   getGame,
+  getHeadToHead,
+  getMatchRetrospective,
   getMatch,
   listEntities,
   listGames,
@@ -89,13 +91,13 @@ function listEntity(request, response, type, db, options = {}) {
 }
 
 // Responde com uma entidade local ou 404 sem consultar a PandaScore.
-function getEntity(request, response, type, db) {
+function getEntity(request, response, type, db, videogameSlug) {
   const id = parseId(request, response);
   if (id === null) {
     return;
   }
 
-  const entity = getCatalogEntity(type, id, db);
+  const entity = getCatalogEntity(type, id, db, videogameSlug);
   if (!entity) {
     response.status(404).json({ error: `${type} entity not found locally.` });
     return;
@@ -104,7 +106,7 @@ function getEntity(request, response, type, db) {
 }
 
 // Lista partidas locais filtradas pelo estado ou pela entidade competitiva.
-function listMatches(request, response, state, parentType, parentId, db) {
+function listMatches(request, response, state, parentType, parentId, db, videogameSlug) {
   const listOptions = getListOptions(request, response, "matches");
   if (!listOptions) {
     return;
@@ -116,6 +118,7 @@ function listMatches(request, response, state, parentType, parentId, db) {
         state,
         parentType,
         parentId,
+        videogameSlug,
       },
       db,
     ),
@@ -126,9 +129,16 @@ function listMatches(request, response, state, parentType, parentId, db) {
 export function createCatalogRouter(options = {}) {
   const router = Router();
   const getDb = options.getDb ?? (options.db ? () => options.db : () => getDatabase());
+  const videogameSlug = options.videogameSlug;
+  const listScopedEntity = (request, response, type, db, entityOptions = {}) =>
+    listEntity(request, response, type, db, { ...entityOptions, videogameSlug });
+  const getScopedEntity = (type, id, db) =>
+    getCatalogEntity(type, id, db, videogameSlug);
+  const listScopedMatches = (request, response, state, parentType, parentId, db) =>
+    listMatches(request, response, state, parentType, parentId, db, videogameSlug);
 
   router.get("/teams", (request, response) =>
-    listEntity(request, response, "teams", getDb()),
+    listScopedEntity(request, response, "teams", getDb()),
   );
   router.get("/teams/:id", (request, response) => {
     const id = parseIdOrSlug(request, response, "team");
@@ -136,7 +146,7 @@ export function createCatalogRouter(options = {}) {
       return;
     }
 
-    const team = getCatalogEntity("teams", id, getDb());
+    const team = getScopedEntity("teams", id, getDb());
     if (!team) {
       response.status(404).json({ error: "Team not found locally." });
       return;
@@ -146,84 +156,84 @@ export function createCatalogRouter(options = {}) {
 
   // Lista as ligas sincronizadas e permite localizar uma liga por ID.
   router.get("/leagues", (request, response) =>
-    listEntity(request, response, "leagues", getDb()),
+    listScopedEntity(request, response, "leagues", getDb()),
   );
   router.get("/leagues/:id/series", (request, response) => {
     const id = parseId(request, response);
     if (id === null) {
       return;
     }
-    if (!getCatalogEntity("leagues", id, getDb())) {
+    if (!getScopedEntity("leagues", id, getDb())) {
       response.status(404).json({ error: "League not found locally." });
       return;
     }
-    listEntity(request, response, "series", getDb(), { parentId: id });
+    listScopedEntity(request, response, "series", getDb(), { parentId: id });
   });
   router.get("/leagues/:id/matches", (request, response) => {
     const id = parseId(request, response);
     if (id === null) {
       return;
     }
-    if (!getCatalogEntity("leagues", id, getDb())) {
+    if (!getScopedEntity("leagues", id, getDb())) {
       response.status(404).json({ error: "League not found locally." });
       return;
     }
-    listMatches(request, response, undefined, "league", id, getDb());
+    listScopedMatches(request, response, undefined, "league", id, getDb());
   });
   router.get("/leagues/:id", (request, response) =>
-    getEntity(request, response, "leagues", getDb()),
+    getEntity(request, response, "leagues", getDb(), videogameSlug),
   );
 
   // Lista as séries sincronizadas, suas ligas e torneios associados.
   router.get("/series", (request, response) =>
-    listEntity(request, response, "series", getDb()),
+    listScopedEntity(request, response, "series", getDb()),
   );
   router.get("/series/:id/tournaments", (request, response) => {
     const id = parseId(request, response);
     if (id === null) {
       return;
     }
-    if (!getCatalogEntity("series", id, getDb())) {
+    if (!getScopedEntity("series", id, getDb())) {
       response.status(404).json({ error: "Series not found locally." });
       return;
     }
-    listEntity(request, response, "tournaments", getDb(), { parentId: id });
+    listScopedEntity(request, response, "tournaments", getDb(), { parentId: id });
   });
   router.get("/series/:id/matches", (request, response) => {
     const id = parseId(request, response);
     if (id === null) {
       return;
     }
-    if (!getCatalogEntity("series", id, getDb())) {
+    if (!getScopedEntity("series", id, getDb())) {
       response.status(404).json({ error: "Series not found locally." });
       return;
     }
-    listMatches(request, response, undefined, "series", id, getDb());
+    listScopedMatches(request, response, undefined, "series", id, getDb());
   });
   router.get("/series/:id", (request, response) =>
-    getEntity(request, response, "series", getDb()),
+    getEntity(request, response, "series", getDb(), videogameSlug),
   );
 
   // Lista torneios conhecidos e expõe o recorte de torneios futuros.
   router.get("/tournaments", (request, response) =>
-    listEntity(request, response, "tournaments", getDb()),
+    listScopedEntity(request, response, "tournaments", getDb()),
   );
   router.get("/tournaments/upcoming", (request, response) =>
-    listEntity(request, response, "tournaments", getDb(), { upcomingOnly: true }),
+    listScopedEntity(request, response, "tournaments", getDb(), { upcomingOnly: true }),
   );
   router.get("/tournaments/:id/matches", (request, response) => {
     const id = parseId(request, response);
     if (id === null) {
       return;
     }
-    if (!getCatalogEntity("tournaments", id, getDb())) {
+    if (!getScopedEntity("tournaments", id, getDb())) {
       response.status(404).json({ error: "Tournament not found locally." });
       return;
     }
-    listMatches(request, response, undefined, "tournament", id, getDb());
+    listScopedMatches(request, response, undefined, "tournament", id, getDb());
   });
   router.get("/tournaments/:id", (request, response) =>
-    getEntity(request, response, "tournaments", getDb()),
+    getEntity(request, response, "tournaments", getDb(), videogameSlug),
   );
 
   // Disponibiliza listas locais de partidas nos estados públicos da PandaScore.
@@ -236,21 +246,45 @@ export function createCatalogRouter(options = {}) {
       });
       return;
     }
-    listMatches(request, response, state, undefined, undefined, getDb());
+    listScopedMatches(request, response, state, undefined, undefined, getDb());
   });
   for (const state of MATCH_STATES) {
     router.get(`/matches/${state}`, (request, response) =>
-      listMatches(request, response, state, undefined, undefined, getDb()),
+      listScopedMatches(request, response, state, undefined, undefined, getDb()),
     );
   }
 
   // Devolve jogos/mapas da partida somente quando vierem em dados já sincronizados.
+  router.get("/matches/:id/head-to-head", (request, response) => {
+    const id = parseId(request, response);
+    if (id === null) return;
+    const db = getDb();
+    const match = getMatch(id, db, videogameSlug);
+    if (!match) {
+      response.status(404).json({ error: "Match not found locally." });
+      return;
+    }
+    response.json({ data: getHeadToHead(match, db) });
+  });
+
+  router.get("/matches/:id/retrospective", (request, response) => {
+    const id = parseId(request, response);
+    if (id === null) return;
+    const db = getDb();
+    const match = getMatch(id, db, videogameSlug);
+    if (!match) {
+      response.status(404).json({ error: "Match not found locally." });
+      return;
+    }
+    response.json({ data: getMatchRetrospective(match, db) });
+  });
+
   router.get("/matches/:id/games", (request, response) => {
     const id = parseId(request, response);
     if (id === null) {
       return;
     }
-    if (!getMatch(id, getDb())) {
+    if (!getMatch(id, getDb(), videogameSlug)) {
       response.status(404).json({ error: "Match not found locally." });
       return;
     }
@@ -265,7 +299,7 @@ export function createCatalogRouter(options = {}) {
     if (id === null) {
       return;
     }
-    const match = getMatch(id, getDb());
+    const match = getMatch(id, getDb(), videogameSlug);
     if (!match) {
       response.status(404).json({ error: "Match not found locally." });
       return;
@@ -279,7 +313,7 @@ export function createCatalogRouter(options = {}) {
     if (id === null) {
       return;
     }
-    const game = getGame(id, getDb());
+    const game = getGame(id, getDb(), videogameSlug);
     if (!game) {
       response.status(404).json({ error: "Game not found locally." });
       return;

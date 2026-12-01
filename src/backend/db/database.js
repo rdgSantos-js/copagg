@@ -28,16 +28,7 @@ function addMissingColumns(db, tableName, columns) {
   }
 }
 
-// Cria a conexão SQLite, prepara a pasta de dados e garante o esquema necessário.
-export function createDatabase(databasePath = defaultDatabasePath) {
-  if (databasePath !== ":memory:") {
-    mkdirSync(dirname(resolve(databasePath)), { recursive: true });
-  }
-
-  const db = new Database(databasePath);
-  db.pragma("journal_mode = WAL");
-  db.pragma("foreign_keys = ON");
-
+function initializeDatabase(db) {
   const legacyTable = db
     .prepare(
       "SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?",
@@ -50,7 +41,6 @@ export function createDatabase(databasePath = defaultDatabasePath) {
       .get();
 
     if (count > 0) {
-      db.close();
       throw new Error(
         "Legacy csgo_live_matches table contains data; refusing to discard it.",
       );
@@ -122,6 +112,20 @@ export function createDatabase(databasePath = defaultDatabasePath) {
       dark_mode_image_url TEXT,
       location TEXT,
       modified_at TEXT
+    );
+
+    CREATE TABLE IF NOT EXISTS team_logos (
+      team_id INTEGER NOT NULL REFERENCES teams(id) ON DELETE CASCADE,
+      variant TEXT NOT NULL CHECK (variant IN ('normal', 'dark')),
+      content_type TEXT NOT NULL,
+      content BLOB NOT NULL,
+      PRIMARY KEY (team_id, variant)
+    );
+
+    CREATE TABLE IF NOT EXISTS country_flags (
+      country_code TEXT PRIMARY KEY,
+      content_type TEXT NOT NULL,
+      content BLOB NOT NULL
     );
 
     CREATE TABLE IF NOT EXISTS matches (
@@ -216,6 +220,37 @@ export function createDatabase(databasePath = defaultDatabasePath) {
       last_success_at TEXT NOT NULL
     );
 
+    CREATE TABLE IF NOT EXISTS manual_match_syncs (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      started_at TEXT NOT NULL,
+      finished_at TEXT,
+      kind TEXT NOT NULL DEFAULT 'history',
+      status TEXT NOT NULL CHECK (status IN ('running', 'success', 'partial', 'failed', 'interrupted'))
+    );
+
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_manual_match_sync_active
+      ON manual_match_syncs (status) WHERE status = 'running';
+
+    CREATE TABLE IF NOT EXISTS manual_match_sync_games (
+      sync_id INTEGER NOT NULL REFERENCES manual_match_syncs(id) ON DELETE CASCADE,
+      slug TEXT NOT NULL,
+      name TEXT NOT NULL,
+      status TEXT NOT NULL CHECK (status IN ('pending', 'running', 'success', 'failed', 'unsupported', 'interrupted')),
+      pages INTEGER NOT NULL DEFAULT 0,
+      matches INTEGER NOT NULL DEFAULT 0,
+      error TEXT,
+      PRIMARY KEY (sync_id, slug)
+    );
+
+    CREATE TABLE IF NOT EXISTS manual_match_sync_checkpoints (
+      slug TEXT PRIMARY KEY,
+      endpoint TEXT NOT NULL,
+      sort TEXT NOT NULL,
+      page_size INTEGER NOT NULL,
+      last_page INTEGER NOT NULL DEFAULT 0 CHECK (last_page >= 0),
+      completed INTEGER NOT NULL DEFAULT 0 CHECK (completed IN (0, 1))
+    );
+
     CREATE TABLE IF NOT EXISTS api_error_logs (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       occurred_at TEXT NOT NULL,
@@ -250,6 +285,14 @@ export function createDatabase(databasePath = defaultDatabasePath) {
     CREATE INDEX IF NOT EXISTS idx_api_request_logs_requested_at
       ON api_request_logs (requested_at);
   `);
+
+  addMissingColumns(db, "manual_match_sync_games", {
+    start_page: "INTEGER",
+    last_page: "INTEGER",
+  });
+  addMissingColumns(db, "manual_match_syncs", {
+    kind: "TEXT NOT NULL DEFAULT 'history'",
+  });
 
   addMissingColumns(db, "videogames", {
     pandascore_id: "INTEGER",
@@ -340,6 +383,23 @@ export function createDatabase(databasePath = defaultDatabasePath) {
     db.prepare("DELETE FROM videogames WHERE slug = 'csgo'").run();
   })();
 
+}
+
+// Serializa migrações para que API e sincronizador possam iniciar juntos.
+export function createDatabase(databasePath = defaultDatabasePath) {
+  if (databasePath !== ":memory:") {
+    mkdirSync(dirname(resolve(databasePath)), { recursive: true });
+  }
+
+  const db = new Database(databasePath);
+  try {
+    db.pragma("journal_mode = WAL");
+    db.pragma("foreign_keys = ON");
+    db.transaction(() => initializeDatabase(db)).immediate();
+  } catch (error) {
+    db.close();
+    throw error;
+  }
   return db;
 }
 

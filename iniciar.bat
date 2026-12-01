@@ -6,5 +6,6 @@ if errorlevel 1 (
   exit /b 1
 )
 
-start "Backend" cmd /k "npm run dev"
-start "Frontend" cmd /k "npm run frontend:dev"
+start "API" cmd /c ""%~dp0iniciarAPI.bat""
+start "AutoSync" cmd /c ""%~dp0iniciarAutoSync.bat""
+start "Frontend" cmd /c ""%~dp0iniciarFrontend.bat""

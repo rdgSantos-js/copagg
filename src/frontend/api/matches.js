@@ -28,7 +28,7 @@ function mapTeam(team) {
   const abbreviation = typeof team?.acronym === "string" && team.acronym.trim()
     ? team.acronym
     : name.slice(0, 3);
-  return { name, abbreviation, score: team?.score ?? null };
+  return { name, abbreviation, score: team?.score ?? null, imageUrl: team?.imageUrl ?? null };
 }
 
 // Formata a data da partida como hoje, ontem, amanhã ou uma data localizada.
@@ -64,6 +64,159 @@ function mapMatch(match, game, statusType) {
     time: hasDate ? new Intl.DateTimeFormat("pt-BR", { hour: "2-digit", minute: "2-digit" }).format(date) : "",
     teams: [mapTeam(match.teams[0]), mapTeam(match.teams[1])],
   };
+}
+
+// Adapta as transmissões do catálogo ao seletor de players.
+function mapMatchStreams(streams) {
+  if (!Array.isArray(streams)) return [];
+
+  return streams.flatMap((stream, index) => {
+    if (!stream?.embedUrl) return [];
+    let url;
+    try {
+      url = new URL(stream.embedUrl);
+    } catch {
+      console.warn("Invalid match stream URL:", stream.embedUrl);
+      return [];
+    }
+    if (url.protocol !== "https:" && url.protocol !== "http:") {
+      console.warn("Invalid match stream URL:", stream.embedUrl);
+      return [];
+    }
+
+    const host = url.hostname.toLowerCase();
+    const platform = host === "player.twitch.tv"
+      ? "twitch"
+      : host === "youtube.com" || host === "www.youtube.com" || host === "www.youtube-nocookie.com"
+        ? "youtube"
+        : host === "player.kick.com" ? "kick" : host;
+    const channel = platform === "twitch"
+      ? url.searchParams.get("channel")
+      : platform === "kick" ? url.pathname.split("/").filter(Boolean)[0] : null;
+    const language = typeof stream.language === "string" ? stream.language.trim() : "";
+    const name = channel || (language ? `Transmissão · ${language.toUpperCase()}` : "Transmissão");
+
+    return [{ id: index, name, platform, embedUrl: url.toString() }];
+  });
+}
+
+// Converte o detalhe do catálogo local no modelo apresentado pela página da partida.
+function mapMatchDetail(match, game) {
+  if (!match || !Number.isSafeInteger(match.matchId) || !Array.isArray(match.teams) || match.teams.length < 2) {
+    throw new Error("The match endpoint returned an invalid match.");
+  }
+
+  const statusType = match.status === "running"
+    ? "live"
+    : ["not_started", "upcoming"].includes(match.status) ? "upcoming" : "complete";
+  const date = new Date(match.beginAt ?? match.expectedBeginAt ?? "");
+  const hasDate = Number.isFinite(date.getTime());
+
+  return {
+    esport: game,
+    statusType,
+    status: match.status === "canceled"
+      ? "CANCELADA"
+      : { live: "AO VIVO", upcoming: "EM BREVE", complete: "ENCERRADA" }[statusType],
+    competition: [
+      match.league?.name,
+      match.series?.fullName ?? match.series?.name ?? match.tournament?.name,
+    ].filter(Boolean).join(" ") || "Competição não informada",
+    date: hasDate ? formatMatchDate(date) : "Data a definir",
+    time: hasDate ? new Intl.DateTimeFormat("pt-BR", { hour: "2-digit", minute: "2-digit" }).format(date) : "",
+    teams: match.teams.slice(0, 2).map((team) => {
+      const location = typeof team?.location === "string" ? team.location.trim() : "";
+      const flagUrl = /^[a-z]{2}$/i.test(location) ? `/api/country-flags/${location.toUpperCase()}` : null;
+      return { ...mapTeam(team), darkModeImageUrl: team?.darkModeImageUrl ?? null, flagUrl };
+    }),
+    streams: mapMatchStreams(match.streamsList),
+  };
+}
+
+function parseMatchIdentifier(id) {
+  const identifier = /^(cs-go|valorant)-([1-9]\d*)$/.exec(id);
+  if (!identifier) {
+    throw new Error("The match identifier is invalid.");
+  }
+  return identifier.slice(1);
+}
+
+// Busca uma partida usando o identificador composto exibido nas listas.
+export async function fetchMatchDetail(id, fetchImplementation = globalThis.fetch, signal) {
+  const [game, matchId] = parseMatchIdentifier(id);
+  const response = await fetchImplementation(
+    `/api/${GAME_ENDPOINTS[game]}/matches/${matchId}`,
+    { signal },
+  );
+  if (!response.ok) {
+    throw new Error(`Could not load match ${id} (HTTP ${response.status}).`);
+  }
+  return mapMatchDetail(await response.json(), game);
+}
+
+// Busca o histórico local das equipes na mesma ordem do detalhe da partida.
+export async function fetchHeadToHead(id, fetchImplementation = globalThis.fetch, signal) {
+  const [game, matchId] = parseMatchIdentifier(id);
+  const response = await fetchImplementation(
+    `/api/${GAME_ENDPOINTS[game]}/matches/${matchId}/head-to-head`,
+    { signal },
+  );
+  if (!response.ok) {
+    throw new Error(`Could not load head-to-head for ${id} (HTTP ${response.status}).`);
+  }
+  const result = await response.json();
+  if (!Array.isArray(result?.data)) {
+    throw new Error("The head-to-head endpoint returned an invalid response.");
+  }
+  return result.data.map((match) => {
+    if (!Number.isSafeInteger(match?.matchId) ||
+        ![match.scoreA, match.scoreB].every((score) => Number.isSafeInteger(score) && score >= 0)) {
+      throw new Error("The head-to-head endpoint returned an invalid match.");
+    }
+    const date = new Date(match.beginAt ?? "");
+    const hasDate = Number.isFinite(date.getTime());
+    return {
+      id: match.matchId,
+      competition: [match.leagueName, match.seriesFullName ?? match.seriesName ?? match.tournamentName]
+        .filter(Boolean).join(" ") || "Competição não informada",
+      date: hasDate ? new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric" }).format(date) : "Data a definir",
+      time: hasDate ? new Intl.DateTimeFormat("pt-BR", { hour: "2-digit", minute: "2-digit" }).format(date) : "",
+      scores: [match.scoreA, match.scoreB],
+    };
+  });
+}
+
+// Busca os últimos resultados locais de cada equipe na ordem do detalhe da partida.
+export async function fetchMatchRetrospective(id, fetchImplementation = globalThis.fetch, signal) {
+  const [game, matchId] = parseMatchIdentifier(id);
+  const response = await fetchImplementation(
+    `/api/${GAME_ENDPOINTS[game]}/matches/${matchId}/retrospective`,
+    { signal },
+  );
+  if (!response.ok) {
+    throw new Error(`Could not load retrospective for ${id} (HTTP ${response.status}).`);
+  }
+  const result = await response.json();
+  if (!Array.isArray(result?.data) || result.data.length !== 2 ||
+      result.data.some((team) => !Number.isSafeInteger(team?.teamId) ||
+        !Array.isArray(team.matches) || team.matches.length > 10) ||
+      result.data[0].teamId === result.data[1].teamId) {
+    throw new Error("The retrospective endpoint returned an invalid response.");
+  }
+  return result.data.map((team) => team.matches.map((match) => {
+    if (!Number.isSafeInteger(match?.matchId) || typeof match.opponentName !== "string" ||
+        !match.opponentName.trim() ||
+        ![match.teamScore, match.opponentScore].every((score) => Number.isSafeInteger(score) && score >= 0)) {
+      throw new Error("The retrospective endpoint returned an invalid match.");
+    }
+    return {
+      id: match.matchId,
+      opponent: match.opponentName,
+      competition: [match.leagueName, match.seriesFullName ?? match.seriesName ?? match.tournamentName]
+        .filter(Boolean).join(" ") || "Competição não informada",
+      scores: [match.teamScore, match.opponentScore],
+    };
+  }));
 }
 
 // Busca e valida uma página de partidas para um jogo e grupo de status.

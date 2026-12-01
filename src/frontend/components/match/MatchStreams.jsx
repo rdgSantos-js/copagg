@@ -3,6 +3,7 @@ import { useState } from "react";
 const PLATFORM_NAMES = {
   twitch: "Twitch",
   youtube: "YouTube",
+  kick: "Kick",
 };
 
 function PlatformIcon({ platform }) {
@@ -38,6 +39,7 @@ function MatchStreams({ streams = [] }) {
 
   return (
     <section className="match-streams" aria-label="Transmissões da partida">
+      {!selected && <h2 className="eyebrow">TRANSMISSÕES</h2>}
       {selected && (
         <div
           className={`match-streams-screen${selected.platform === "twitch" ? " match-streams-screen-twitch" : ""}`}

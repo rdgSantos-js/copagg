@@ -5,6 +5,8 @@
   "main": "index.js",
   "scripts": {
     "start": "node src/server.js",
+    "start:api": "node src/server.js --no-scheduler",
+    "start:autosync": "node src/autoSync.js",
     "dev": "nodemon src/server.js",
     "frontend:dev": "vite src/frontend --host 127.0.0.1",
     "frontend:build": "vite build src/frontend",

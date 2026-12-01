@@ -3,6 +3,7 @@
 // ------------------------------------------------------------------------------------------
 
 import CountryFlag from "../common/CountryFlag.jsx";
+import TeamLogo from "./TeamLogo.jsx";
 
 // Exibe equipes em cartões com identidade, bandeira e lista de jogadores.
 function TeamGrid({ teams = [] }) {
@@ -12,11 +13,7 @@ function TeamGrid({ teams = [] }) {
         <li className="team-grid-item" key={team.id} tabIndex={0}>
           <div className="team-grid-front">
             <div className="team-grid-logo" aria-hidden="true">
-              {team.imageUrl ? (
-                <img src={team.imageUrl} alt="" />
-              ) : (
-                <span>{team.name.slice(0, 2).toUpperCase()}</span>
-              )}
+              <TeamLogo imageUrl={team.imageUrl} fallback={<span>{team.name.slice(0, 2).toUpperCase()}</span>} />
             </div>
             <div className="team-grid-name">
               <strong>{team.name}</strong>

@@ -5,6 +5,7 @@
 import { useEffect, useRef, useState } from "react";
 import { fetchVideogames, updateVideogame } from "../api/videogames.js";
 import PageFooter from "../components/common/PageFooter.jsx";
+import PastMatchSync from "../components/settings/PastMatchSync.jsx";
 
 // Carrega a configuração dos jogos e oferece controles para alterar sua disponibilidade.
 function SettingsPage({ onVideogamesChange }) {
@@ -104,6 +105,7 @@ function SettingsPage({ onVideogamesChange }) {
           </ul>
         )}
       </section>
+      <PastMatchSync />
       <PageFooter />
     </div>
   );

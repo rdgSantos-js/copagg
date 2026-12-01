@@ -6,18 +6,45 @@ import { join } from "node:path";
 import test from "node:test";
 import express from "express";
 import { createDatabase } from "../src/backend/db/database.js";
+import { createCsgoCatalogRouter } from "../src/backend/routes/csgo/csgoCatalog.js";
 import { createValorantCatalogRouter } from "../src/backend/routes/valorant/valorantCatalog.js";
 import { createValorantLiveScoresRouter } from "../src/backend/routes/valorant/valorantLiveScores.js";
 import { syncCsgoMatches } from "../src/backend/services/csgo/csgoSync.js";
 import { getCsgoScoreCache } from "../src/backend/services/csgo/csgoScoreCache.js";
+import { migrateLegacyValorantDatabase } from "../src/backend/services/valorant/valorantDatabase.js";
 import { syncValorantCatalog, syncValorantMatches } from "../src/backend/services/valorant/valorantSync.js";
 import { getValorantScores } from "../src/backend/services/valorant/valorantScoreCache.js";
 import { startValorantScheduler } from "../src/backend/services/valorant/valorantScheduler.js";
 
-test("syncs Valorant separately from Counter-Strike and serves local routes", async (t) => {
-  const csgoDb = createDatabase(":memory:");
-  const valorantDb = createDatabase(":memory:");
-  t.after(() => { csgoDb.close(); valorantDb.close(); });
+test("Valorant scheduler confirms finished matches missing from the live feed", async (t) => {
+  const db = createDatabase(":memory:");
+  db.prepare("INSERT INTO videogames (name, slug) VALUES ('Valorant', 'valorant')").run();
+  const gameId = db.prepare("SELECT id FROM videogames WHERE slug = 'valorant'").get().id;
+  db.prepare("INSERT INTO matches (id, videogame_id, status, is_running, fetched_at) VALUES (501, ?, 'running', 1, ?)")
+    .run(gameId, "2020-01-01T00:00:00.000Z");
+  const calls = [];
+  const client = {
+    async get(endpoint, { params }) {
+      calls.push({ endpoint, params });
+      if (endpoint === "/valorant/matches/past") return { data: [{ id: 501, status: "finished" }] };
+      return { data: [] };
+    },
+  };
+  const stop = startValorantScheduler({ db, client, logger: { info() {}, error() {} } });
+  t.after(async () => { await stop(); db.close(); });
+  for (let attempt = 0; attempt < 100; attempt += 1) {
+    if (db.prepare("SELECT status FROM matches WHERE id = 501").get().status === "finished") break;
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  assert.equal(db.prepare("SELECT status FROM matches WHERE id = 501").get().status, "finished");
+  assert.equal(calls.find(({ endpoint }) => endpoint === "/valorant/matches/past").params["filter[id]"], "501");
+});
+
+test("syncs both games in one database and serves game-scoped routes", async (t) => {
+  const db = createDatabase(":memory:");
+  const csgoDb = db;
+  const valorantDb = db;
+  t.after(() => db.close());
   const match = {
     id: 101, name: "Team A vs Team B", slug: "team-a-vs-team-b",
     status: "running", begin_at: "2026-11-29T10:00:00Z",
@@ -60,24 +87,81 @@ test("syncs Valorant separately from Counter-Strike and serves local routes", as
   assert.equal(valorantDb.prepare("SELECT is_running FROM matches WHERE id = 101").get().is_running, 0);
   assert.deepEqual(getCsgoScoreCache(), csgoSnapshot);
   await syncValorantMatches({ client, db: valorantDb, now });
+  assert.deepEqual(getCsgoScoreCache().matches.map((item) => item.matchId), [202]);
+  assert.deepEqual(getValorantScores(db).matches.map((item) => item.matchId), [101]);
 
   const app = express();
+  app.use("/api/csgo", createCsgoCatalogRouter({ db }));
   app.use("/api/valorant", createValorantCatalogRouter({ db: valorantDb }));
   app.use("/api/valorant/live-scores", createValorantLiveScoresRouter({ db: valorantDb }));
   const server = app.listen(0);
   await once(server, "listening");
   t.after(async () => { server.close(); await once(server, "close"); });
   const base = `http://127.0.0.1:${server.address().port}/api/valorant`;
+  const csgoBase = `http://127.0.0.1:${server.address().port}/api/csgo`;
   const matches = await (await fetch(`${base}/matches`)).json();
   assert.deepEqual(matches.data.map((item) => item.matchId), [101]);
+  assert.deepEqual((await (await fetch(`${csgoBase}/matches`)).json()).data.map((item) => item.matchId), [202]);
   assert.equal((await (await fetch(`${base}/leagues/10`)).json()).videogame.slug, "valorant");
   assert.equal((await (await fetch(`${base}/matches/101/games`)).json()).data[0].id, 40);
   assert.equal((await fetch(`${base}/matches/202`)).status, 404);
+  assert.equal((await fetch(`${csgoBase}/matches/101`)).status, 404);
   const live = await (await fetch(`${base}/live-scores`)).json();
   assert.equal(live.game, "valorant");
   assert.equal(live.updatedAt, now().toISOString());
   assert.equal(live.matches[0].matchId, 101);
   assert.equal((await fetch(`${base}/live-scores?sort=invalid`)).status, 400);
+});
+
+test("imports the legacy Valorant database into the shared database once", (t) => {
+  const directory = mkdtempSync(join(tmpdir(), "copagg-shared-db-"));
+  const sharedPath = join(directory, "shared.sqlite");
+  const legacyPath = join(directory, "valorant.sqlite");
+  const db = createDatabase(sharedPath);
+  const legacy = createDatabase(legacyPath);
+  t.after(() => {
+    if (db.open) db.close();
+    if (legacy.open) legacy.close();
+    rmSync(sharedPath, { force: true });
+    rmSync(legacyPath, { force: true });
+    rmdirSync(directory);
+  });
+
+  legacy.exec(`
+    INSERT INTO videogames (pandascore_id, name, slug) VALUES (26, 'Valorant', 'valorant');
+    INSERT INTO leagues (id, name, videogame_id) VALUES (100, 'Valorant League', 2);
+    INSERT INTO series (id, name, league_id) VALUES (200, 'Valorant Series', 100);
+    INSERT INTO tournaments (id, name, league_id, series_id) VALUES (300, 'Valorant Event', 100, 200);
+    INSERT INTO teams (id, name) VALUES (400, 'Valorant Team');
+    INSERT INTO matches (id, status, league_id, series_id, tournament_id, videogame_id, fetched_at)
+    VALUES (500, 'running', 100, 200, 300, 2, '2026-11-29T10:00:00Z');
+    INSERT INTO match_teams (match_id, team_id) VALUES (500, 400);
+    INSERT INTO games (id, match_id, position, status) VALUES (600, 500, 1, 'running');
+    INSERT INTO game_teams (game_id, team_id) VALUES (600, 400);
+    INSERT INTO sync_metadata (sync_key, last_success_at) VALUES ('valorant_running', '2026-11-29T10:00:00Z');
+  `);
+  db.exec(`
+    INSERT INTO videogames (id, pandascore_id, name, slug)
+    VALUES (2, 99, 'Other Game', 'other-game'),
+           (3, 26, 'Valorant', 'valorant');
+    INSERT INTO leagues (id, name, videogame_id) VALUES (100, 'Valorant League', 3);
+  `);
+  legacy.close();
+
+  migrateLegacyValorantDatabase(db, legacyPath);
+  migrateLegacyValorantDatabase(db, legacyPath);
+
+  const videogame = db.prepare("SELECT id FROM videogames WHERE slug = 'valorant'").get();
+  assert.ok(videogame);
+  assert.equal(videogame.id, 3);
+  assert.equal(db.prepare("SELECT videogame_id FROM leagues WHERE id = 100").get().videogame_id, 3);
+  assert.equal(db.prepare("SELECT videogame_id FROM matches WHERE id = 500").get().videogame_id, videogame.id);
+  assert.equal(db.prepare("SELECT match_id FROM games WHERE id = 600").get().match_id, 500);
+  assert.equal(db.prepare("SELECT COUNT(*) AS count FROM matches WHERE id = 500").get().count, 1);
+  assert.equal(
+    db.prepare("SELECT COUNT(*) AS count FROM sync_metadata WHERE sync_key = 'legacy_valorant_database_import_v1'").get().count,
+    1,
+  );
 });
 
 test("finds matches by their direct competition links when intermediate links are missing", async (t) => {
@@ -87,10 +171,10 @@ test("finds matches by their direct competition links when intermediate links ar
     INSERT INTO leagues (id, name, videogame_id) VALUES (10, 'League', 10);
     INSERT INTO series (id, name, league_id) VALUES (20, 'Series', 10);
     INSERT INTO tournaments (id, name, league_id) VALUES (30, 'Tournament', 10);
-    INSERT INTO matches (id, status, league_id, series_id, tournament_id, fetched_at)
-    VALUES (101, 'running', 10, 20, NULL, '2026-11-29T10:00:00Z'),
-           (102, 'running', NULL, NULL, 30, '2026-11-29T10:00:00Z'),
-           (103, 'running', 10, NULL, NULL, '2026-11-29T10:00:00Z');
+    INSERT INTO matches (id, status, league_id, series_id, tournament_id, videogame_id, fetched_at)
+    VALUES (101, 'running', 10, 20, NULL, 10, '2026-11-29T10:00:00Z'),
+           (102, 'running', NULL, NULL, 30, 10, '2026-11-29T10:00:00Z'),
+           (103, 'running', 10, NULL, NULL, 10, '2026-11-29T10:00:00Z');
   `);
   const app = express();
   app.use("/api/valorant", createValorantCatalogRouter({ db }));

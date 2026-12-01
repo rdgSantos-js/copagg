@@ -185,6 +185,47 @@ export const matchHeaderPreview = {
   ],
 };
 
+export const headToHeadPreview = {
+  teams: matchHeaderPreview.teams,
+  matches: [
+    { id: "h2h-1", competition: "BLAST Premier · Semifinal", date: "25/11/2026", scores: [2, 1] },
+    { id: "h2h-2", competition: "IEM · Fase de grupos", date: "14/10/2026", scores: [0, 2] },
+    { id: "h2h-3", competition: "ESL Pro League · Quartas de final", date: "20/09/2026", scores: [2, 0] },
+    { id: "h2h-4", competition: "PGL Major · Fase de grupos", date: "12/08/2026", scores: [1, 2] },
+    { id: "h2h-5", competition: "Torneio classificatório", date: "03/07/2026", scores: [1, 1] },
+  ],
+};
+
+export const matchRetrospectivePreview = {
+  teams: matchHeaderPreview.teams,
+  histories: [
+    [
+      { id: "a1", opponent: "NAVI", competition: "BLAST Premier", scores: [2, 1] },
+      { id: "a2", opponent: "Team Spirit", competition: "ESL Pro League", scores: [0, 2] },
+      { id: "a3", opponent: "MOUZ", competition: "IEM", scores: [2, 0] },
+      { id: "a4", opponent: "G2 Esports", competition: "PGL Major", scores: [1, 1] },
+      { id: "a5", opponent: "Team Liquid", competition: "Torneio classificatório", scores: [2, 1] },
+      { id: "a6", opponent: "FaZe Clan", competition: "IEM", scores: [1, 2] },
+      { id: "a7", opponent: "Vitality", competition: "ESL Pro League", scores: [2, 0] },
+      { id: "a8", opponent: "paiN Gaming", competition: "PGL Major", scores: [2, 1] },
+      { id: "a9", opponent: "MIBR", competition: "BLAST Premier", scores: [0, 2] },
+      { id: "a10", opponent: "Astralis", competition: "IEM", scores: [2, 0] },
+    ],
+    [
+      { id: "b1", opponent: "FURIA", competition: "BLAST Premier", scores: [1, 2] },
+      { id: "b2", opponent: "Vitality", competition: "ESL Pro League", scores: [2, 0] },
+      { id: "b3", opponent: "FaZe Clan", competition: "IEM", scores: [2, 1] },
+      { id: "b4", opponent: "MOUZ", competition: "PGL Major", scores: [0, 2] },
+      { id: "b5", opponent: "G2 Esports", competition: "Torneio classificatório", scores: [2, 0] },
+      { id: "b6", opponent: "Team Spirit", competition: "IEM", scores: [1, 2] },
+      { id: "b7", opponent: "Team Liquid", competition: "ESL Pro League", scores: [2, 1] },
+      { id: "b8", opponent: "Astralis", competition: "PGL Major", scores: [2, 0] },
+      { id: "b9", opponent: "Vitality", competition: "BLAST Premier", scores: [1, 1] },
+      { id: "b10", opponent: "FaZe Clan", competition: "IEM", scores: [0, 2] },
+    ],
+  ],
+};
+
 export const matchStreamsPreview = [
   { id: "gaules", name: "Gaules", platform: "twitch", embedUrl: "https://player.twitch.tv/?channel=gaules&autoplay=false" },
   { id: "furia", name: "FURIA", platform: "twitch", embedUrl: "https://player.twitch.tv/?channel=furiatv&autoplay=false" },

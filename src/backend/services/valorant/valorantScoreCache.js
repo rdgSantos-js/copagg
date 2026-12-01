@@ -8,5 +8,5 @@ import { getValorantDatabase } from "./valorantDatabase.js";
 
 // Retorna o snapshot atual de placares de Valorant a partir do banco correspondente.
 export function getValorantScores(db = getValorantDatabase()) {
-  return readScoreSnapshot(db, VALORANT_MATCH_CONFIG.running.syncKey);
+  return readScoreSnapshot(db, VALORANT_MATCH_CONFIG.running.syncKey, "valorant");
 }

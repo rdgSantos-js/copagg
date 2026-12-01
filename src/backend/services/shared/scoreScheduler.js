@@ -6,6 +6,7 @@
 export function startScoreScheduler({
   syncMatches,
   syncCatalog,
+  reconcileMatches,
   gameName,
   logger = console,
   runningIntervalMs = 30_000,
@@ -39,6 +40,16 @@ export function startScoreScheduler({
   async function runJob(job) {
     try {
       const result = await job.run();
+      if (job.name === "running matches" && reconcileMatches) {
+        try {
+          await reconcileMatches();
+        } catch (error) {
+          logger.error(
+            `${gameName} missing live matches reconciliation failed:`,
+            error instanceof Error ? error.message : String(error),
+          );
+        }
+      }
       const count = Array.isArray(result)
         ? result.reduce((sum, item) => sum + item.total, 0)
         : result.matches.length;

@@ -21,10 +21,83 @@ import {
   purgeOldPandaScoreErrorLogs,
   recordPandaScoreError,
 } from "../src/backend/integrations/pandascore/errorLog.js";
-import { syncCsgoLiveScores } from "../src/backend/services/csgo/csgoSync.js";
+import { syncCsgoLiveScores, syncCsgoMatches } from "../src/backend/services/csgo/csgoSync.js";
+import { reconcileMissingLiveMatches } from "../src/backend/services/shared/matchSync.js";
+import { startCsgoScoreScheduler } from "../src/backend/services/csgo/csgoScheduler.js";
 import { getLiveScoreMatches } from "../src/backend/routes/shared/liveScores.js";
 
 const mapCsgoMatch = (match) => mapMatch(match, CSGO_VIDEOGAME);
+
+test("reconciles missing live matches only when PandaScore confirms their final status", async (t) => {
+  const db = createDatabase(":memory:");
+  t.after(() => db.close());
+  let live = [1, 2, 3];
+  let confirmed = false;
+  const calls = [];
+  const client = {
+    async get(endpoint, { params }) {
+      calls.push({ endpoint, params });
+      if (endpoint.endsWith("/running")) {
+        return { data: live.map((id) => ({ id, status: "running" })) };
+      }
+      if (!confirmed) return { data: [] };
+      return { data: [{ id: 1, status: "finished", results: [] }, { id: 999, status: "finished" }] };
+    },
+  };
+  await syncCsgoLiveScores({ db, client });
+  live = [2];
+  await syncCsgoLiveScores({ db, client });
+  const reconcile = () => reconcileMissingLiveMatches({
+    db, videogameSlug: "cs-go",
+    sync: (matchIds) => syncCsgoMatches({ db, client, state: "past", matchIds }),
+  });
+  await reconcile();
+  assert.equal(calls.at(-1).params["filter[id]"], "1,3");
+  assert.deepEqual(db.prepare("SELECT status, is_running AS live FROM matches WHERE id = 1").get(),
+    { status: "running", live: 0 });
+  confirmed = true;
+  await reconcile();
+  assert.deepEqual(db.prepare("SELECT status, is_running AS live FROM matches WHERE id = 1").get(),
+    { status: "finished", live: 0 });
+  assert.equal(db.prepare("SELECT status FROM matches WHERE id = 3").get().status, "running");
+  assert.equal(db.prepare("SELECT is_running FROM matches WHERE id = 2").get().is_running, 1);
+  assert.equal(db.prepare("SELECT id FROM matches WHERE id = 999").get(), undefined);
+  await reconcile();
+  assert.equal(calls.at(-1).params["filter[id]"], "3");
+});
+
+test("scheduler retries failed reconciliation and finalizes a disappeared live match", async (t) => {
+  const db = createDatabase(":memory:");
+  let runningCalls = 0;
+  let pastCalls = 0;
+  const errors = [];
+  const client = {
+    async get(endpoint) {
+      if (endpoint.endsWith("/running")) {
+        runningCalls += 1;
+        return { data: runningCalls === 1 ? [{ id: 11, status: "running" }] : [] };
+      }
+      if (endpoint.endsWith("/past")) {
+        pastCalls += 1;
+        if (pastCalls === 1) throw new Error("temporary failure");
+        return { data: [{ id: 11, status: "finished" }] };
+      }
+      return { data: [] };
+    },
+  };
+  const stop = startCsgoScoreScheduler({
+    db, client, runningIntervalMs: 15,
+    logger: { info() {}, error(...args) { errors.push(args.join(" ")); } },
+  });
+  t.after(async () => { await stop(); db.close(); });
+  for (let attempt = 0; attempt < 100; attempt += 1) {
+    if (db.prepare("SELECT status FROM matches WHERE id = 11").get()?.status === "finished") break;
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  assert.equal(db.prepare("SELECT status FROM matches WHERE id = 11").get().status, "finished");
+  assert.ok(pastCalls >= 2);
+  assert.ok(errors.some((message) => message.includes("reconciliation failed")));
+});
 
 test("sorts live scores by available start date and puts missing dates last", () => {
   const matches = [
@@ -561,7 +634,7 @@ test("persists scores, serves the cache, and preserves it on sync failure", asyn
     assert.equal(body.matches[0].tournament.detailedStats, false);
     assert.equal(body.matches[0].tournament.hasBracket, true);
     assert.equal(body.matches[0].tournament.liveSupported, false);
-    assert.equal(body.matches[0].teams[0].darkModeImageUrl, "https://cdn.example/team-a-dark.png");
+    assert.equal(body.matches[0].teams[0].darkModeImageUrl, "/api/team-logos/1/dark");
     assert.equal(body.matches[0].teams[0].location, "US");
     assert.equal(body.matches[0].slug, "team-a-vs-team-b");
     assert.equal(body.matches[0].detailedStats, true);

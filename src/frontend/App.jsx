@@ -9,16 +9,19 @@ import EsportSelector from "./components/common/EsportSelector.jsx";
 import HeaderCard from "./components/common/HeaderCard.jsx";
 import Icon from "./components/common/Icon.jsx";
 import PageFooter from "./components/common/PageFooter.jsx";
+import MatchPage from "./pages/MatchPage.jsx";
 import MatchesPage from "./pages/MatchesPage.jsx";
 import SettingsPage from "./pages/SettingsPage.jsx";
 import SectionHeading from "./components/common/SectionHeading.jsx";
 import ThemeToggle from "./components/common/ThemeToggle.jsx";
 import UserMenu from "./components/common/UserMenu.jsx";
 import ForumTopic from "./components/forum/ForumTopic.jsx";
+import HeadToHead from "./components/match/HeadToHead.jsx";
 import HorizontalMatchList from "./components/match/HorizontalMatchList.jsx";
 import MatchCard from "./components/match/MatchCard.jsx";
 import MatchColumn from "./components/match/MatchColumn.jsx";
 import MatchHeader from "./components/match/MatchHeader.jsx";
+import MatchRetrospective from "./components/match/MatchRetrospective.jsx";
 import MatchStreams from "./components/match/MatchStreams.jsx";
 import Standings from "./components/standings/Standings.jsx";
 import SwissStage from "./components/standings/SwissStage.jsx";
@@ -31,8 +34,10 @@ import {
   featuredPlayer,
   featuredTeam,
   featuredTournament,
+  headToHeadPreview,
   matchFilters,
   matchHeaderPreview,
+  matchRetrospectivePreview,
   matchStreamsPreview,
   matches,
   navigation,
@@ -183,6 +188,8 @@ function App() {
           <SettingsPage onVideogamesChange={syncVideogames} />
         ) : route === "partidas" ? (
           <MatchesPage selectedEsports={selectedEsports} esportsStatus={esportsStatus} />
+        ) : route.startsWith("partida/") ? (
+          <MatchPage matchId={route.slice("partida/".length)} theme={theme} />
         ) : (
         <div className="page-content">
           <section className="welcome-panel">
@@ -427,12 +434,31 @@ function App() {
               title="Cabeçalho de partida"
               description="Data, campeonato, fase, status e placar do confronto."
             />
-            <MatchHeader match={matchHeaderPreview} />
+            <MatchHeader match={matchHeaderPreview} theme={theme} />
           </section>
+
+          <div className="content-section match-analysis">
+            <section className="match-analysis-item">
+              <SectionHeading
+                eyebrow="12 — HEAD-TO-HEAD"
+                title="Histórico entre equipes"
+                description="Vitórias, empates e confrontos anteriores com dados ilustrativos."
+              />
+              <HeadToHead {...headToHeadPreview} />
+            </section>
+            <section className="match-analysis-item">
+              <SectionHeading
+                eyebrow="13 — RETROSPECTO"
+                title="Últimas partidas"
+                description="Resultados recentes de cada equipe com dados ilustrativos."
+              />
+              <MatchRetrospective {...matchRetrospectivePreview} />
+            </section>
+          </div>
 
           <section className="content-section">
             <SectionHeading
-              eyebrow="12 — STREAMS"
+              eyebrow="14 — STREAMS"
               title="Transmissões da partida"
               description="Escolha uma transmissão. Os canais abaixo são exemplos ilustrativos."
             />
@@ -441,7 +467,7 @@ function App() {
 
           <section className="content-section">
             <SectionHeading
-              eyebrow="13 — FÓRUM"
+              eyebrow="15 — FÓRUM"
               title="Thread de fórum"
               description="Usuário, avaliação, texto, ações e data de publicação."
             />

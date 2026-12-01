@@ -13,10 +13,11 @@ function HorizontalMatchCard({ match }) {
   const teamClass = (team) => team.abbreviation.toLowerCase().replace(/[^a-z0-9_-]/g, "") || "unknown";
   const matchTime = [match.date, match.time].filter(Boolean).join(" · ") || "Data a definir";
 
-  console.log(match);
-
   return (
-    <article className="match-card horizontal-match-item">
+    <a
+      className="match-card horizontal-match-item"
+      href={match.id ? `#partida/${encodeURIComponent(match.id)}` : undefined}
+    >
       <span className={`status-badge status-${match.statusType}`}>
         {match.statusType === "live" && <span className="live-dot" />}
         {match.statusType === "live" ? match.status : matchTime}
@@ -60,7 +61,7 @@ function HorizontalMatchCard({ match }) {
           title={esportName}
         />
       )}
-    </article>
+    </a>
   );
 }
 
